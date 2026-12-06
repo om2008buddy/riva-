@@ -1,0 +1,212 @@
+import { upsertDealer, deleteDealer } from '../supabase.js';
+import { escapeHtml, formatINR, openModal, closeModal, showToast } from '../utils.js';
+
+export function renderDealersView({ state, reloadData }) {
+  const query = (state.dealerSearch || '').trim().toLowerCase();
+  const dealers = state.data.dealers.filter((d) => {
+    if (!query) return true;
+    return [d.dealer_name, d.firm_name, d.gst_number, d.phone, d.address]
+      .join(' ')
+      .toLowerCase()
+      .includes(query);
+  });
+
+  // Compute per-dealer bill stats
+  const dealerStats = {};
+  for (const b of state.data.bills) {
+    if (!b.dealer_id) continue;
+    if (!dealerStats[b.dealer_id]) {
+      dealerStats[b.dealer_id] = { count: 0, total: 0, pending: 0 };
+    }
+    dealerStats[b.dealer_id].count += 1;
+    dealerStats[b.dealer_id].total += Number(b.amount || 0);
+    dealerStats[b.dealer_id].pending += Number(b.pending_amount || 0);
+  }
+
+  const rowsHtml = dealers.length
+    ? dealers
+        .map((d) => {
+          const st = dealerStats[d.id] || { count: 0, total: 0, pending: 0 };
+          return `
+            <tr>
+              <td>
+                <div style="font-weight: 600; color: var(--bg-sidebar);">${escapeHtml(d.dealer_name)}</div>
+                <div style="font-size: 12px; color: var(--text-muted);">${st.count} bill${st.count === 1 ? '' : 's'}</div>
+              </td>
+              <td>${escapeHtml(d.firm_name)}</td>
+              <td><span style="font-family: monospace; font-size: 12.5px;">${escapeHtml(d.gst_number || '—')}</span></td>
+              <td class="num">${escapeHtml(d.phone)}</td>
+              <td style="max-width: 240px;">${escapeHtml(d.address || '—')}</td>
+              <td class="text-right num">${formatINR(st.total)}</td>
+              <td class="text-right num" style="font-weight: 600; color: ${st.pending > 0 ? 'var(--crimson)' : 'var(--emerald)'};">
+                ${formatINR(st.pending)}
+              </td>
+              <td class="text-right">
+                <div style="display: inline-flex; gap: 6px;">
+                  <button class="btn btn-outline btn-sm" data-edit-dealer="${d.id}">Edit</button>
+                  <button class="btn btn-danger-outline btn-sm" data-del-dealer="${d.id}">Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : `
+      <tr>
+        <td colspan="8">
+          <div class="empty-state">
+            <h4>No dealers found</h4>
+            <p>Add a dealer with Dealer Name, Firm Name, GST Number, Phone, and Firm Address.</p>
+          </div>
+        </td>
+      </tr>
+    `;
+
+  const container = document.getElementById('page-content');
+  container.innerHTML = `
+    <div class="toolbar">
+      <input
+        type="search"
+        class="input search-box"
+        id="dealer-search-input"
+        placeholder="Search dealer, firm, GST, phone..."
+        value="${escapeHtml(state.dealerSearch || '')}"
+      />
+      <button class="btn btn-accent" id="btn-add-dealer">+ Add Dealer</button>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Dealers Directory (${dealers.length})</h3>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dealer Name</th>
+              <th>Firm Name</th>
+              <th>GST Number</th>
+              <th>Phone No.</th>
+              <th>Firm Address</th>
+              <th class="text-right">Total Billed</th>
+              <th class="text-right">Pending</th>
+              <th class="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('dealer-search-input').addEventListener('input', (e) => {
+    state.dealerSearch = e.target.value;
+    renderDealersView({ state, reloadData });
+    const el = document.getElementById('dealer-search-input');
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
+  });
+
+  document.getElementById('btn-add-dealer').addEventListener('click', () => {
+    openDealerFormModal({ businessId: state.businessId, dealer: null, reloadData });
+  });
+
+  container.querySelectorAll('[data-edit-dealer]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dealer = state.data.dealers.find((x) => x.id === btn.dataset.editDealer);
+      if (dealer) openDealerFormModal({ businessId: state.businessId, dealer, reloadData });
+    });
+  });
+
+  container.querySelectorAll('[data-del-dealer]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const dealer = state.data.dealers.find((x) => x.id === btn.dataset.delDealer);
+      if (!dealer) return;
+      if (!window.confirm(`Delete dealer "${dealer.dealer_name}" (${dealer.firm_name})? Existing bills will keep their saved details.`)) {
+        return;
+      }
+      try {
+        await deleteDealer(state.businessId, dealer.id);
+        showToast('Dealer deleted.', 'success');
+        await reloadData();
+      } catch (err) {
+        showToast(err.message || 'Failed to delete dealer.', 'error');
+      }
+    });
+  });
+}
+
+export function openDealerFormModal({ businessId, dealer = null, reloadData, onCreated = null }) {
+  const isEdit = Boolean(dealer);
+  openModal(`
+    <div class="modal">
+      <div class="modal-header">
+        <h3>${isEdit ? 'Edit Dealer' : 'Add New Dealer'}</h3>
+        <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
+      </div>
+      <form id="dealer-form">
+        <div class="modal-body">
+          <div class="form-grid-2">
+            <div class="field">
+              <label>1. Dealer Name <span class="req">*</span></label>
+              <input class="input" name="dealer_name" required placeholder="e.g. Rajeshbhai Patel" value="${escapeHtml(dealer?.dealer_name || '')}" />
+            </div>
+            <div class="field">
+              <label>2. Firm Name <span class="req">*</span></label>
+              <input class="input" name="firm_name" required placeholder="e.g. Shree Textile Mills" value="${escapeHtml(dealer?.firm_name || '')}" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label>3. GST Number of Dealer</label>
+              <input class="input" name="gst_number" placeholder="e.g. 24AABCU9603R1ZM" value="${escapeHtml(dealer?.gst_number || '')}" style="text-transform: uppercase;" />
+            </div>
+            <div class="field">
+              <label>4. Phone No. <span class="req">*</span></label>
+              <input class="input" name="phone" required placeholder="e.g. 9876543210" value="${escapeHtml(dealer?.phone || '')}" />
+            </div>
+          </div>
+          <div class="field">
+            <label>5. Firm Address</label>
+            <textarea class="textarea" name="address" rows="2" placeholder="Shop / Market / City address">${escapeHtml(dealer?.address || '')}</textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-accent" id="dealer-submit-btn">${isEdit ? 'Save Changes' : 'Save Dealer'}</button>
+        </div>
+      </form>
+    </div>
+  `);
+
+  document.getElementById('dealer-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('dealer-submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    const fd = new FormData(e.target);
+    try {
+      const saved = await upsertDealer(
+        businessId,
+        {
+          dealer_name: fd.get('dealer_name'),
+          firm_name: fd.get('firm_name'),
+          gst_number: fd.get('gst_number'),
+          phone: fd.get('phone'),
+          address: fd.get('address'),
+        },
+        dealer?.id || null
+      );
+      closeModal();
+      showToast(isEdit ? 'Dealer updated!' : 'Dealer added!', 'success');
+      await reloadData();
+      if (onCreated) onCreated(saved);
+    } catch (err) {
+      showToast(err.message || 'Could not save dealer.', 'error');
+      btn.disabled = false;
+      btn.textContent = isEdit ? 'Save Changes' : 'Save Dealer';
+    }
+  });
+}
