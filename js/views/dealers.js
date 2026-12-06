@@ -1,11 +1,14 @@
 import { icons } from '../icons.js';
 import { upsertDealer, deleteDealer } from '../supabase.js';
+import { buildDealersReport } from '../reportTemplates.js';
 import {
   closeModal,
   escapeHtml,
   formatINRHtml,
   openConfirmSheet,
   openModal,
+  printReport,
+  shareText,
   showToast,
 } from '../utils.js';
 
@@ -89,6 +92,10 @@ export function renderDealersView({ state, reloadData }) {
     <div class="card">
       <div class="card-header">
         <h3 class="card-title">Dealers directory (${dealers.length})</h3>
+        <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-soft btn-sm" id="dealers-print">${icons.printer(14)}<span>Print</span></button>
+          <button class="btn btn-soft btn-sm" id="dealers-share">${icons.share(14)}<span>Share</span></button>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -124,6 +131,16 @@ export function renderDealersView({ state, reloadData }) {
   document.getElementById('btn-add-dealer').addEventListener('click', openNew);
   const emptyBtn = document.getElementById('empty-add-dealer');
   if (emptyBtn) emptyBtn.addEventListener('click', openNew);
+
+  document.getElementById('dealers-print').addEventListener('click', () => {
+    const { html } = buildDealersReport({ state, dealers, dealerStats });
+    printReport(html);
+  });
+
+  document.getElementById('dealers-share').addEventListener('click', () => {
+    const { share } = buildDealersReport({ state, dealers, dealerStats });
+    shareText(share);
+  });
 
   container.querySelectorAll('[data-edit-dealer]').forEach((btn) => {
     btn.addEventListener('click', () => {

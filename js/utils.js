@@ -160,3 +160,47 @@ export function animateSegmentedControl(segEl, targetBtn) {
   thumb.style.width = `${targetBtn.offsetWidth}px`;
   thumb.style.transform = `translateX(${targetBtn.offsetLeft}px)`;
 }
+
+export function printReport(html) {
+  const printRoot = document.getElementById('print-root');
+  if (!printRoot) {
+    window.print();
+    return;
+  }
+  printRoot.innerHTML = html;
+  const cleanup = () => {
+    printRoot.innerHTML = '';
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+}
+
+export async function shareText({ title, text }) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(`${title}\n\n${text}`);
+      showToast('Copied summary to clipboard', 'success');
+      return;
+    }
+  } catch {
+    // Fallback below
+  }
+  const ta = document.createElement('textarea');
+  ta.value = `${title}\n\n${text}`;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+  showToast('Copied summary to clipboard', 'success');
+}

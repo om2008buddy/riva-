@@ -1,6 +1,12 @@
-import { BUSINESSES, PAYMENT_MODES } from '../config.js';
+import { PAYMENT_MODES } from '../config.js';
 import { icons } from '../icons.js';
-import { createSplitBill, recordBillPayment } from '../supabase.js';
+import {
+  createSplitBill,
+  deleteBillEntry,
+  deleteBillPayment,
+  recordBillPayment,
+} from '../supabase.js';
+import { buildBillInvoiceHtml, buildBillSharePayload } from '../reportTemplates.js';
 import { openDealerFormModal } from '../views/dealers.js';
 import {
   escapeHtml,
@@ -9,8 +15,11 @@ import {
   formatQty,
   todayISO,
   round2,
+  openConfirmSheet,
   openModal,
   closeModal,
+  printReport,
+  shareText,
   showToast,
 } from '../utils.js';
 
@@ -556,13 +565,18 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
           }
         }
 
-        const count = result?.bills?.length || 1;
+        const createdIds = Array.isArray(result?.bills) ? result.bills.map((b) => b.id) : [];
+        const count = createdIds.length || 1;
         closeModal();
         showToast(
-          `${count} ${isBuying ? 'Buying' : 'Selling'} bill${count > 1 ? 's' : ''} created & stock updated!`,
+          `${count} ${isBuying ? 'Buying' : 'Selling'} bill${count > 1 ? 's' : ''} created & stock updated`,
           'success'
         );
         await reloadData();
+        const freshBills = state.data.bills.filter((b) => createdIds.includes(b.id));
+        if (freshBills.length > 0) {
+          openCreatedBillsSheet({ state, createdBills: freshBills, flowType, reloadData });
+        }
       } catch (err) {
         showToast(err.message || 'Failed to create bill.', 'error');
         btn.disabled = false;
@@ -654,12 +668,150 @@ export function openPaymentModal({ bill, reloadData }) {
   });
 }
 
-export function openViewBillModal({ state, bill }) {
-  const biz = BUSINESSES[state.businessId];
-  const batch = state.data.batches.find((b) => b.id === bill.batch_id);
-  const items = state.data.billItems.filter((it) => it.batch_id === bill.batch_id);
+export function openCreatedBillsSheet({ state, createdBills, flowType, reloadData }) {
+  const isBuying = flowType === 'buying';
+
+  openModal(`
+    <div class="modal">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3>${isBuying ? 'Buying' : 'Selling'} Bill${createdBills.length > 1 ? 's' : ''} Created</h3>
+        <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin: 0; font-size: 14px; color: var(--text-secondary);">
+          Stock updated. Print or share your created ${createdBills.length > 1 ? 'Kachu & GST bills' : 'bill'} below.
+        </p>
+        ${createdBills
+          .map((b) => {
+            const isGst = b.bill_type === 'gst';
+            return `
+              <div class="dealer-preview-box" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <strong>${escapeHtml(b.bill_no)}</strong>
+                    <span class="badge ${isGst ? 'badge-gst' : 'badge-kachu'}">
+                      <span class="badge-dot"></span>
+                      ${isGst ? 'GST' : 'Kachu'}
+                    </span>
+                  </div>
+                  <div style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
+                    ${escapeHtml(b.party_name)} · <strong class="num" style="color: var(--text-primary);">${formatINR(b.amount)}</strong>
+                  </div>
+                </div>
+                <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-soft btn-sm" data-created-view="${b.id}">${icons.eye(14)}<span>View</span></button>
+                  <button type="button" class="btn btn-soft btn-sm" data-created-share="${b.id}">${icons.share(14)}<span>Share</span></button>
+                  <button type="button" class="btn btn-accent btn-sm" data-created-print="${b.id}">${icons.printer(14)}<span>Print</span></button>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-soft" data-close-modal>Done</button>
+      </div>
+    </div>
+  `);
+
+  document.querySelectorAll('[data-created-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.data.bills.find((x) => x.id === btn.dataset.createdView);
+      if (bill) openViewBillModal({ state, bill, reloadData });
+    });
+  });
+
+  document.querySelectorAll('[data-created-print]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.data.bills.find((x) => x.id === btn.dataset.createdPrint);
+      if (bill) printReport(buildBillInvoiceHtml({ state, bill }));
+    });
+  });
+
+  document.querySelectorAll('[data-created-share]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.data.bills.find((x) => x.id === btn.dataset.createdShare);
+      if (bill) shareText(buildBillSharePayload({ state, bill }));
+    });
+  });
+}
+
+export function confirmAndDeleteBill({ state, bill, reloadData }) {
+  const siblings = bill.batch_id
+    ? state.data.bills.filter((b) => b.batch_id === bill.batch_id && b.id !== bill.id)
+    : [];
+
+  if (siblings.length === 0) {
+    openConfirmSheet({
+      title: `Delete ${bill.bill_no}`,
+      message: `Delete this ${bill.flow_type} bill (${formatINR(bill.amount)}) and reverse its stock update?`,
+      confirmLabel: 'Delete bill',
+      onConfirm: async () => {
+        try {
+          await deleteBillEntry(state.businessId, bill, { deleteWholeBatch: true });
+          closeModal();
+          showToast('Bill deleted & stock reversed', 'success');
+          await reloadData();
+        } catch (err) {
+          closeModal();
+          showToast(err.message || 'Failed to delete bill.', 'error');
+        }
+      },
+    });
+    return;
+  }
+
+  const siblingNos = siblings.map((s) => s.bill_no).join(', ');
+  openModal(`
+    <div class="modal" style="max-width: 480px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3>Delete Split Bill — ${escapeHtml(bill.bill_no)}</h3>
+        <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin: 0; font-size: 14px; color: var(--text-secondary);">
+          This bill shares stock items with <strong>${escapeHtml(siblingNos)}</strong>. Delete only this bill, or delete the entire order and reverse its stock update?
+        </p>
+      </div>
+      <div class="modal-footer" style="flex-wrap: wrap;">
+        <button type="button" class="btn btn-soft" data-close-modal>Cancel</button>
+        <button type="button" class="btn btn-soft" id="del-single-bill">Delete only ${escapeHtml(bill.bill_no)}</button>
+        <button type="button" class="btn btn-accent" id="del-batch-bill">Delete all &amp; reverse stock</button>
+      </div>
+    </div>
+  `);
+
+  document.getElementById('del-single-bill').addEventListener('click', async () => {
+    try {
+      await deleteBillEntry(state.businessId, bill, { deleteWholeBatch: false });
+      closeModal();
+      showToast(`${bill.bill_no} deleted`, 'success');
+      await reloadData();
+    } catch (err) {
+      closeModal();
+      showToast(err.message || 'Failed to delete bill.', 'error');
+    }
+  });
+
+  document.getElementById('del-batch-bill').addEventListener('click', async () => {
+    try {
+      await deleteBillEntry(state.businessId, bill, { deleteWholeBatch: true });
+      closeModal();
+      showToast('Order deleted & stock reversed', 'success');
+      await reloadData();
+    } catch (err) {
+      closeModal();
+      showToast(err.message || 'Failed to delete order.', 'error');
+    }
+  });
+}
+
+export function openViewBillModal({ state, bill, reloadData = null }) {
   const payments = state.data.payments.filter((p) => p.bill_id === bill.id);
   const isGst = bill.bill_type === 'gst';
+  const invoiceHtml = buildBillInvoiceHtml({ state, bill });
 
   openModal(`
     <div class="modal modal-lg">
@@ -669,145 +821,85 @@ export function openViewBillModal({ state, bill }) {
         <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
       </div>
       <div class="modal-body">
-        <div class="invoice-sheet" id="print-area">
-          <div class="invoice-top">
-            <div class="invoice-brand">
-              <div class="invoice-brand-mark">${biz.logoSvg}</div>
-              <div>
-                <h2>${escapeHtml(biz.name)}</h2>
-                <div style="font-size: 12px; color: #6e6e73;">${escapeHtml(biz.tagline)}</div>
-              </div>
-            </div>
-            <div class="invoice-meta">
-              <div style="font-weight: 600; font-size: 13px; color: #1d1d1f;">
-                ${bill.flow_type === 'buying' ? 'Purchase' : 'Sales'} · ${isGst ? 'GST bill' : 'Kachu / Paka bill'}
-              </div>
-              <div style="margin-top: 4px;">Bill no: <strong>${escapeHtml(bill.bill_no)}</strong></div>
-              <div>Date: <strong>${formatDate(bill.bill_date)}</strong></div>
-            </div>
-          </div>
+        ${invoiceHtml}
 
-          <div class="invoice-party">
-            <div>
-              <div style="font-size: 12px; color: #6e6e73; font-weight: 500; margin-bottom: 4px;">
-                ${bill.flow_type === 'buying' ? 'Dealer details' : 'Party details'}
-              </div>
-              <div style="font-weight: 600; font-size: 14px;">${escapeHtml(bill.party_name)}</div>
-              ${bill.party_firm ? `<div>Firm: ${escapeHtml(bill.party_firm)}</div>` : ''}
-              ${bill.party_gst ? `<div>GSTIN: ${escapeHtml(bill.party_gst)}</div>` : ''}
-              ${bill.party_phone ? `<div>Phone: ${escapeHtml(bill.party_phone)}</div>` : ''}
-              ${bill.party_address ? `<div>Address: ${escapeHtml(bill.party_address)}</div>` : ''}
-            </div>
-            <div>
-              <div style="font-size: 12px; color: #6e6e73; font-weight: 500; margin-bottom: 4px;">
-                Split summary
-              </div>
-              ${
-                batch
-                  ? `
-                <div>Combined order total: <strong class="num">${formatINR(batch.total_amount)}</strong></div>
-                <div>Kachu portion: <strong class="num">${formatINR(batch.kachu_amount)}</strong></div>
-                <div>GST portion: <strong class="num">${formatINR(batch.gst_amount)}</strong></div>
+        ${
+          payments.length && reloadData
+            ? `
+          <div class="dealer-preview-box" style="display: block; margin-top: 16px;">
+            <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">Remove a mistaken payment entry</div>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              ${payments
+                .map(
+                  (p) => `
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px;">
+                  <span>${formatDate(p.payment_date)} · ${escapeHtml(p.payment_mode)} · <strong class="num">${formatINR(p.amount)}</strong></span>
+                  <button type="button" class="btn btn-danger-text btn-sm" data-del-payment="${p.id}">
+                    ${icons.trash(14)}
+                    <span>Delete</span>
+                  </button>
+                </div>
               `
-                  : ''
-              }
-              <div style="margin-top: 4px;">
-                Status: <strong>${escapeHtml(bill.status.charAt(0).toUpperCase() + bill.status.slice(1))}</strong>
-              </div>
+                )
+                .join('')}
             </div>
           </div>
-
-          <div class="table-wrap" style="border: 0.5px solid rgba(0, 0, 0, 0.14); border-radius: 10px;">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Item name</th>
-                  <th class="text-right">Qty</th>
-                  <th class="text-right">Price / piece</th>
-                  <th class="text-right">Order line total</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${items
-                  .map(
-                    (it, idx) => `
-                  <tr>
-                    <td>${idx + 1}</td>
-                    <td style="font-weight: 500;">${escapeHtml(it.item_name)}</td>
-                    <td class="text-right num">${formatQty(it.quantity)}</td>
-                    <td class="text-right num">${formatINR(it.price_per_piece)}</td>
-                    <td class="text-right num">${formatINR(it.line_total)}</td>
-                  </tr>
-                `
-                  )
-                  .join('')}
-              </tbody>
-            </table>
-          </div>
-
-          <div class="invoice-totals">
-            <div class="invoice-totals-box">
-              <div class="invoice-totals-row">
-                <span>This ${isGst ? 'GST' : 'Kachu'} Bill Amount</span>
-                <strong class="num">${formatINR(bill.amount)}</strong>
-              </div>
-              <div class="invoice-totals-row">
-                <span>${bill.flow_type === 'buying' ? 'Paid amount' : 'Collected amount'}</span>
-                <strong class="num" style="color: #2e9e5b;">${formatINR(bill.paid_amount)}</strong>
-              </div>
-              <div class="invoice-totals-row grand">
-                <span>Pending amount</span>
-                <span class="num" style="color: ${Number(bill.pending_amount) > 0 ? '#c2410c' : '#2e9e5b'};">
-                  ${formatINR(bill.pending_amount)}
-                </span>
-              </div>
-            </div>
-          </div>
-
+        `
+            : ''
+        }
+      </div>
+      <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
+        <div>
           ${
-            payments.length
-              ? `
-            <div style="margin-top: 20px;">
-              <div style="font-size: 13px; font-weight: 500; color: #6e6e73; margin-bottom: 8px;">Payment history</div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Mode</th>
-                    <th>Note</th>
-                    <th class="text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${payments
-                    .map(
-                      (p) => `
-                    <tr>
-                      <td>${formatDate(p.payment_date)}</td>
-                      <td>${escapeHtml(p.payment_mode)}</td>
-                      <td>${escapeHtml(p.note || '—')}</td>
-                      <td class="text-right num" style="font-weight: 600;">${formatINR(p.amount)}</td>
-                    </tr>
-                  `
-                    )
-                    .join('')}
-                </tbody>
-              </table>
-            </div>
-          `
+            reloadData
+              ? `<button type="button" class="btn btn-danger-text btn-sm" id="btn-delete-viewed-bill">${icons.trash(15)}<span>Delete bill</span></button>`
               : ''
           }
         </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-soft" data-close-modal>Close</button>
-        <button type="button" class="btn btn-accent" id="btn-print-bill">${icons.printer(16)}<span>Print / Save PDF</span></button>
+        <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-soft" data-close-modal>Close</button>
+          <button type="button" class="btn btn-soft" id="btn-share-bill">${icons.share(16)}<span>Share</span></button>
+          <button type="button" class="btn btn-accent" id="btn-print-bill">${icons.printer(16)}<span>Print / Save PDF</span></button>
+        </div>
       </div>
     </div>
   `);
 
   document.getElementById('btn-print-bill').addEventListener('click', () => {
-    window.print();
+    printReport(invoiceHtml);
+  });
+
+  document.getElementById('btn-share-bill').addEventListener('click', () => {
+    shareText(buildBillSharePayload({ state, bill }));
+  });
+
+  const delBillBtn = document.getElementById('btn-delete-viewed-bill');
+  if (delBillBtn && reloadData) {
+    delBillBtn.addEventListener('click', () => {
+      confirmAndDeleteBill({ state, bill, reloadData });
+    });
+  }
+
+  document.querySelectorAll('[data-del-payment]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const payment = payments.find((p) => p.id === btn.dataset.delPayment);
+      if (!payment || !reloadData) return;
+      openConfirmSheet({
+        title: 'Delete Payment Entry',
+        message: `Remove ${formatINR(payment.amount)} (${payment.payment_mode}) payment from ${bill.bill_no}?`,
+        confirmLabel: 'Delete payment',
+        onConfirm: async () => {
+          try {
+            await deleteBillPayment(state.businessId, payment, bill);
+            closeModal();
+            showToast('Payment entry deleted', 'success');
+            await reloadData();
+          } catch (err) {
+            closeModal();
+            showToast(err.message || 'Failed to delete payment.', 'error');
+          }
+        },
+      });
+    });
   });
 }

@@ -1777,6 +1777,10 @@ body.modal-open {
 }
 
 /* ==================== Print Letterhead ==================== */
+.print-root {
+  display: none;
+}
+
 @media print {
   body * {
     visibility: hidden;
@@ -1786,18 +1790,25 @@ body.modal-open {
     display: none;
   }
 
-  #print-area,
-  #print-area * {
+  #print-root,
+  #print-root * {
     visibility: visible;
   }
 
-  #print-area {
-    position: fixed;
-    inset: 0;
+  #print-root {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
     padding: 24px;
     background: #ffffff;
     color: #1d1d1f;
-    border: none;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
+  }
+
+  #print-root .invoice-sheet {
+    border: none;
+    padding: 0;
   }
 }

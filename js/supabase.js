@@ -206,3 +206,120 @@ export async function recordBillPayment(payload) {
   if (error) throw error;
   return data;
 }
+
+export async function deleteStockItem(businessId, stockId) {
+  const { error } = await supabase
+    .from('stock_items')
+    .delete()
+    .eq('id', stockId)
+    .eq('business_id', businessId);
+  if (error) throw error;
+}
+
+export async function deleteBillEntry(businessId, bill, { deleteWholeBatch = false } = {}) {
+  if (deleteWholeBatch && bill.batch_id) {
+    const { error } = await supabase
+      .from('bills')
+      .delete()
+      .eq('batch_id', bill.batch_id)
+      .eq('business_id', businessId);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase
+      .from('bills')
+      .delete()
+      .eq('id', bill.id)
+      .eq('business_id', businessId);
+    if (error) throw error;
+  }
+
+  if (!bill.batch_id) return;
+
+  const { data: remainingBills, error: remErr } = await supabase
+    .from('bills')
+    .select('id')
+    .eq('batch_id', bill.batch_id)
+    .eq('business_id', businessId);
+  if (remErr) throw remErr;
+
+  if (!remainingBills || remainingBills.length === 0) {
+    const { data: items, error: itemsErr } = await supabase
+      .from('bill_items')
+      .select('item_name, quantity, price_per_piece')
+      .eq('batch_id', bill.batch_id)
+      .eq('business_id', businessId);
+    if (itemsErr) throw itemsErr;
+
+    for (const item of items || []) {
+      const qty = Number(item.quantity || 0);
+      if (qty <= 0) continue;
+
+      if (bill.flow_type === 'buying') {
+        const { data: stockRow } = await supabase
+          .from('stock_items')
+          .select('quantity')
+          .eq('business_id', businessId)
+          .ilike('item_name', item.item_name.trim())
+          .maybeSingle();
+
+        const currentQty = Number(stockRow?.quantity || 0);
+        const reverseDelta = -Math.min(currentQty, qty);
+        if (reverseDelta !== 0) {
+          await adjustStockManual(businessId, {
+            item_name: item.item_name,
+            qty_delta: reverseDelta,
+            buy_price: Number(item.price_per_piece || 0),
+            note: `Reversed from deleted Buying bill (${bill.bill_no})`,
+          });
+        }
+      } else {
+        await adjustStockManual(businessId, {
+          item_name: item.item_name,
+          qty_delta: qty,
+          sell_price: Number(item.price_per_piece || 0),
+          note: `Restored from deleted Selling bill (${bill.bill_no})`,
+        });
+      }
+    }
+
+    await supabase
+      .from('bill_batches')
+      .delete()
+      .eq('id', bill.batch_id)
+      .eq('business_id', businessId);
+  }
+}
+
+export async function deleteBillPayment(businessId, payment, bill) {
+  const { error: delErr } = await supabase
+    .from('bill_payments')
+    .delete()
+    .eq('id', payment.id)
+    .eq('business_id', businessId);
+  if (delErr) throw delErr;
+
+  const { data: remPayments, error: sumErr } = await supabase
+    .from('bill_payments')
+    .select('amount')
+    .eq('bill_id', bill.id)
+    .eq('business_id', businessId);
+  if (sumErr) throw sumErr;
+
+  const newPaid = Math.round(
+    ((remPayments || []).reduce((acc, p) => acc + Number(p.amount || 0), 0) + Number.EPSILON) * 100
+  ) / 100;
+  const totalAmt = Number(bill.amount || 0);
+  const newPending = Math.max(0, Math.round((totalAmt - newPaid + Number.EPSILON) * 100) / 100);
+  const newStatus = newPending === 0 ? 'paid' : newPaid > 0 ? 'partial' : 'pending';
+
+  const { error: updErr } = await supabase
+    .from('bills')
+    .update({
+      paid_amount: newPaid,
+      pending_amount: newPending,
+      status: newStatus,
+    })
+    .eq('id', bill.id)
+    .eq('business_id', businessId);
+  if (updErr) throw updErr;
+}

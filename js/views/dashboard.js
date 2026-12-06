@@ -1,5 +1,11 @@
 import { icons } from '../icons.js';
-import { openPaymentModal, openViewBillModal, openCreateBillModal } from '../components/billModal.js';
+import {
+  confirmAndDeleteBill,
+  openCreateBillModal,
+  openPaymentModal,
+  openViewBillModal,
+} from '../components/billModal.js';
+import { buildDashboardReport } from '../reportTemplates.js';
 import {
   animateSegmentedControl,
   escapeHtml,
@@ -7,6 +13,8 @@ import {
   formatINRHtml,
   formatQty,
   initSegmentedControls,
+  printReport,
+  shareText,
 } from '../utils.js';
 
 function renderSplitBar(kachuVal, gstVal) {
@@ -94,6 +102,7 @@ export function renderDashboardView({ state, reloadData }) {
                   <button class="btn btn-emerald btn-sm" data-dash-pay="${b.id}">
                     ${isBuying ? 'Pay' : 'Collect'}
                   </button>
+                  <button class="btn btn-danger-text btn-sm" data-dash-del="${b.id}" aria-label="Delete bill">${icons.trash(14)}</button>
                 </div>
               </td>
             </tr>
@@ -116,6 +125,8 @@ export function renderDashboardView({ state, reloadData }) {
   container.innerHTML = `
     <div class="dashboard-stack">
       <div class="dashboard-actions-row">
+        <button class="btn btn-soft" id="dash-print-summary">${icons.printer(16)}<span>Print totals</span></button>
+        <button class="btn btn-soft" id="dash-share-summary">${icons.share(16)}<span>Share</span></button>
         <button class="btn btn-soft" id="dash-new-buying">${icons.plus(16)}<span>Buying bill</span></button>
         <button class="btn btn-soft" id="dash-new-selling">${icons.plus(16)}<span>Selling bill</span></button>
       </div>
@@ -242,6 +253,16 @@ export function renderDashboardView({ state, reloadData }) {
 
   initSegmentedControls(container);
 
+  document.getElementById('dash-print-summary').addEventListener('click', () => {
+    const { html } = buildDashboardReport({ state });
+    printReport(html);
+  });
+
+  document.getElementById('dash-share-summary').addEventListener('click', () => {
+    const { share } = buildDashboardReport({ state });
+    shareText(share);
+  });
+
   document.getElementById('dash-new-buying').addEventListener('click', () => {
     openCreateBillModal({ state, flowType: 'buying', reloadData });
   });
@@ -269,7 +290,7 @@ export function renderDashboardView({ state, reloadData }) {
   container.querySelectorAll('[data-dash-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.dashView);
-      if (bill) openViewBillModal({ state, bill });
+      if (bill) openViewBillModal({ state, bill, reloadData });
     });
   });
 
@@ -277,6 +298,13 @@ export function renderDashboardView({ state, reloadData }) {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.dashPay);
       if (bill) openPaymentModal({ bill, reloadData });
+    });
+  });
+
+  container.querySelectorAll('[data-dash-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.data.bills.find((b) => b.id === btn.dataset.dashDel);
+      if (bill) confirmAndDeleteBill({ state, bill, reloadData });
     });
   });
 }

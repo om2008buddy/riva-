@@ -1,15 +1,19 @@
 import { icons } from '../icons.js';
 import {
+  confirmAndDeleteBill,
   openCreateBillModal,
   openPaymentModal,
   openViewBillModal,
 } from '../components/billModal.js';
+import { buildBillingReport } from '../reportTemplates.js';
 import {
   animateSegmentedControl,
   escapeHtml,
   formatDate,
   formatINRHtml,
   initSegmentedControls,
+  printReport,
+  shareText,
 } from '../utils.js';
 
 export function renderBillingView({ state, flowType, reloadData }) {
@@ -102,6 +106,7 @@ export function renderBillingView({ state, flowType, reloadData }) {
                         }</button>`
                       : ''
                   }
+                  <button class="btn btn-danger-text btn-sm" data-del-bill="${b.id}" aria-label="Delete bill">${icons.trash(14)}</button>
                 </div>
               </td>
             </tr>
@@ -181,6 +186,10 @@ export function renderBillingView({ state, flowType, reloadData }) {
         <h3 class="card-title">
           ${isBuying ? 'Buying bills' : 'Selling bills'} (${filteredBills.length})
         </h3>
+        <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-soft btn-sm" id="billing-print">${icons.printer(14)}<span>Print</span></button>
+          <button class="btn btn-soft btn-sm" id="billing-share">${icons.share(14)}<span>Share</span></button>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -229,10 +238,20 @@ export function renderBillingView({ state, flowType, reloadData }) {
   const emptyBtn = document.getElementById('empty-create-bill');
   if (emptyBtn) emptyBtn.addEventListener('click', openNew);
 
+  document.getElementById('billing-print').addEventListener('click', () => {
+    const { html } = buildBillingReport({ state, flowType, filteredBills, activeTypeFilter });
+    printReport(html);
+  });
+
+  document.getElementById('billing-share').addEventListener('click', () => {
+    const { share } = buildBillingReport({ state, flowType, filteredBills, activeTypeFilter });
+    shareText(share);
+  });
+
   container.querySelectorAll('[data-view-bill]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.viewBill);
-      if (bill) openViewBillModal({ state, bill });
+      if (bill) openViewBillModal({ state, bill, reloadData });
     });
   });
 
@@ -240,6 +259,13 @@ export function renderBillingView({ state, flowType, reloadData }) {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.payBill);
       if (bill) openPaymentModal({ bill, reloadData });
+    });
+  });
+
+  container.querySelectorAll('[data-del-bill]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.data.bills.find((b) => b.id === btn.dataset.delBill);
+      if (bill) confirmAndDeleteBill({ state, bill, reloadData });
     });
   });
 }

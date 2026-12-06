@@ -1,6 +1,18 @@
 import { icons } from '../icons.js';
-import { adjustStockManual } from '../supabase.js';
-import { escapeHtml, formatDate, formatINRHtml, formatQty, openModal, closeModal, showToast } from '../utils.js';
+import { adjustStockManual, deleteStockItem } from '../supabase.js';
+import { buildStockReport } from '../reportTemplates.js';
+import {
+  closeModal,
+  escapeHtml,
+  formatDate,
+  formatINRHtml,
+  formatQty,
+  openConfirmSheet,
+  openModal,
+  printReport,
+  shareText,
+  showToast,
+} from '../utils.js';
 
 export function renderStockView({ state, reloadData }) {
   const query = (state.stockSearch || '').trim().toLowerCase();
@@ -32,10 +44,13 @@ export function renderStockView({ state, reloadData }) {
               <td class="text-right num" style="font-weight: 600;">${formatINRHtml(value)}</td>
               <td style="color: var(--text-secondary);">${formatDate(String(s.updated_at || '').slice(0, 10))}</td>
               <td class="text-right">
-                <button class="btn btn-soft btn-sm" data-adjust-item="${escapeHtml(s.item_name)}">
-                  ${icons.sliders(14)}
-                  <span>Adjust</span>
-                </button>
+                <div style="display: inline-flex; gap: 6px;">
+                  <button class="btn btn-soft btn-sm" data-adjust-item="${escapeHtml(s.item_name)}">
+                    ${icons.sliders(14)}
+                    <span>Adjust</span>
+                  </button>
+                  <button class="btn btn-danger-text btn-sm" data-del-stock="${s.id}" aria-label="Delete stock item">${icons.trash(14)}</button>
+                </div>
               </td>
             </tr>
           `;
@@ -131,8 +146,14 @@ export function renderStockView({ state, reloadData }) {
 
     <div class="card" style="margin-bottom: 24px;">
       <div class="card-header">
-        <h3 class="card-title">Current inventory (${items.length})</h3>
-        <span style="font-size: 13px; color: var(--text-secondary);">Auto-updates on Buying (+) and Selling (-) bills</span>
+        <div>
+          <h3 class="card-title">Current inventory (${items.length})</h3>
+          <span style="font-size: 13px; color: var(--text-secondary);">Auto-updates on Buying (+) and Selling (-) bills</span>
+        </div>
+        <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-soft btn-sm" id="stock-print">${icons.printer(14)}<span>Print</span></button>
+          <button class="btn btn-soft btn-sm" id="stock-share">${icons.share(14)}<span>Share</span></button>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -189,9 +210,42 @@ export function renderStockView({ state, reloadData }) {
   const emptyBtn = document.getElementById('empty-add-stock');
   if (emptyBtn) emptyBtn.addEventListener('click', openAdd);
 
+  document.getElementById('stock-print').addEventListener('click', () => {
+    const { html } = buildStockReport({ state, items });
+    printReport(html);
+  });
+
+  document.getElementById('stock-share').addEventListener('click', () => {
+    const { share } = buildStockReport({ state, items });
+    shareText(share);
+  });
+
   container.querySelectorAll('[data-adjust-item]').forEach((btn) => {
     btn.addEventListener('click', () => {
       openManualStockModal({ state, itemName: btn.dataset.adjustItem, reloadData });
+    });
+  });
+
+  container.querySelectorAll('[data-del-stock]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = state.data.stock.find((s) => s.id === btn.dataset.delStock);
+      if (!item) return;
+      openConfirmSheet({
+        title: 'Delete Stock Item',
+        message: `Remove "${item.item_name}" (${formatQty(item.quantity)} ${item.unit || 'pcs'}) and its stock movement history?`,
+        confirmLabel: 'Delete',
+        onConfirm: async () => {
+          try {
+            await deleteStockItem(state.businessId, item.id);
+            closeModal();
+            showToast('Stock item deleted', 'success');
+            await reloadData();
+          } catch (err) {
+            closeModal();
+            showToast(err.message || 'Failed to delete stock item.', 'error');
+          }
+        },
+      });
     });
   });
 }
