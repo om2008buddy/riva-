@@ -146,7 +146,7 @@ function renderThemeToggleHtml() {
 }
 
 function renderLanding(triggerFetch = true) {
-  document.body.classList.remove('modal-open');
+  document.body.classList.remove('modal-open', 'in-workspace');
   document.documentElement.classList.remove('modal-open');
   document.body.style.top = '';
 
@@ -187,9 +187,6 @@ function renderLanding(triggerFetch = true) {
       <div class="landing-theme-toggle">${renderThemeToggleHtml()}</div>
       <div class="landing-header">
         <h1 class="landing-title">Select your business</h1>
-        <p class="landing-subtitle">
-          Choose a workspace to manage dealers, stock, and Kachu / GST split billing.
-        </p>
       </div>
       <section class="business-grid">${cards}</section>
     </main>
@@ -233,6 +230,8 @@ function renderAppShell() {
     renderLanding();
     return;
   }
+
+  document.body.classList.add('in-workspace');
 
   const pendingCount = state.data.bills.filter((b) => Number(b.pending_amount || 0) > 0).length;
   const pageMeta = PAGE_TITLES[state.activePage] || PAGE_TITLES.dashboard;

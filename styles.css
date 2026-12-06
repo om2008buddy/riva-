@@ -1679,6 +1679,10 @@ body.modal-open {
     right: 16px;
     bottom: calc(76px + env(safe-area-inset-bottom));
   }
+
+  body.in-workspace .site-watermark {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
 }
 
 @media (max-width: 600px) {
@@ -1745,6 +1749,22 @@ body.modal-open {
   }
 }
 
+.site-watermark {
+  position: fixed;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  opacity: 0.72;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  z-index: 15;
+}
+
 /* ==================== Reduced Motion ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1760,6 +1780,10 @@ body.modal-open {
 @media print {
   body * {
     visibility: hidden;
+  }
+
+  .site-watermark {
+    display: none;
   }
 
   #print-area,
