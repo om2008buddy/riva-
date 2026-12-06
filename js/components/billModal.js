@@ -26,13 +26,17 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
   let walkInGst = '';
   let walkInAddress = '';
   let billDate = todayISO();
-  let kachuAmount = 0;
-  let gstAmount = 0;
-  let kachuPaid = 0;
-  let gstPaid = 0;
+  let kachuAmount = '';
+  let gstAmount = '';
+  let kachuPaid = '';
+  let gstPaid = '';
   let paymentMode = 'Cash';
   let notes = '';
-  let lastEditedSplit = 'gst';
+
+  function toNum(v) {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? round2(n) : 0;
+  }
 
   function getGrandTotal() {
     return round2(
@@ -43,26 +47,18 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
     );
   }
 
-  function syncSplitDefaults(total) {
-    if (lastEditedSplit === 'kachu') {
-      kachuAmount = Math.min(Math.max(0, round2(kachuAmount)), total);
-      gstAmount = round2(total - kachuAmount);
-    } else {
-      gstAmount = Math.min(Math.max(0, round2(gstAmount)), total);
-      kachuAmount = round2(total - gstAmount);
-    }
-    kachuPaid = Math.min(round2(kachuPaid), kachuAmount);
-    gstPaid = Math.min(round2(gstPaid), gstAmount);
-  }
-
   function renderModal() {
+    const prevBody = document.querySelector('#active-modal-backdrop .modal-body');
+    const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
+
     const grandTotal = getGrandTotal();
-    if (round2(kachuAmount + gstAmount) !== grandTotal) {
-      syncSplitDefaults(grandTotal);
-    }
+    const kachuNum = toNum(kachuAmount);
+    const gstNum = toNum(gstAmount);
+    const splitSum = round2(kachuNum + gstNum);
+    const diff = round2(grandTotal - splitSum);
     const selectedDealer = dealers.find((d) => d.id === selectedDealerId) || null;
-    const totalPaidNow = round2(kachuPaid + gstPaid);
-    const totalPendingNow = round2(grandTotal - totalPaidNow);
+    const totalPaidNow = round2(toNum(kachuPaid) + toNum(gstPaid));
+    const totalPendingNow = round2(Math.max(0, grandTotal - totalPaidNow));
 
     openModal(`
       <div class="modal modal-lg">
@@ -181,7 +177,7 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
                               <input class="input num" type="number" step="0.01" min="0.01" data-line-qty="${idx}" value="${row.quantity}" required />
                             </td>
                             <td>
-                              <input class="input num" type="number" step="0.01" min="0" data-line-price="${idx}" value="${row.price_per_piece}" required />
+                              <input class="input num" type="number" step="0.01" min="0" data-line-price="${idx}" placeholder="0" value="${row.price_per_piece === 0 ? '' : row.price_per_piece}" required />
                             </td>
                             <td class="text-right num" style="font-weight: 600;" data-line-total="${idx}">${formatINR(rowTotal)}</td>
                             <td class="text-right">
@@ -216,37 +212,49 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
             <div class="split-box">
               <div class="split-header">
                 <div>
-                  <strong style="font-size: 14px; color: var(--bg-sidebar);">Split Into Two Bills: Kachu &amp; GST</strong>
+                  <strong style="font-size: 14px; color: var(--bg-sidebar);">Custom Split: Kachu &amp; GST Amounts</strong>
                   <div style="font-size: 12px; color: var(--text-secondary);">
-                    If both amounts are &gt; ₹0, two separate bills (one Kachu, one GST) are created automatically.
+                    Enter your custom Kachu and GST amounts below. Both must add up to Grand Total (${formatINR(grandTotal)}).
                   </div>
-                </div>
-                <div class="split-presets">
-                  <button type="button" class="btn btn-outline btn-sm" id="preset-gst">100% GST</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="preset-half">50 / 50</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="preset-kachu">100% Kachu</button>
                 </div>
               </div>
 
               <div class="form-grid-2">
                 <div class="field">
                   <label>Kachu / Paka Bill Amount (₹)</label>
-                  <input class="input num" type="number" step="0.01" min="0" id="split-kachu-input" value="${kachuAmount}" />
+                  <input class="input num" type="number" step="0.01" min="0" id="split-kachu-input" placeholder="0" value="${escapeHtml(kachuAmount)}" />
                 </div>
                 <div class="field">
                   <label>GST Bill Amount (₹)</label>
-                  <input class="input num" type="number" step="0.01" min="0" id="split-gst-input" value="${gstAmount}" />
+                  <input class="input num" type="number" step="0.01" min="0" id="split-gst-input" placeholder="0" value="${escapeHtml(gstAmount)}" />
                 </div>
+              </div>
+
+              <div id="split-balance-bar" style="font-size: 12.5px; padding: 8px 12px; border-radius: 8px; background: #ffffff; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>Entered Split: <strong class="num">${formatINR(splitSum)}</strong> / <strong class="num">${formatINR(grandTotal)}</strong></span>
+                <span class="num" style="font-weight: 700; color: ${
+                  grandTotal > 0 && Math.abs(diff) <= 0.05 ? 'var(--emerald)' : 'var(--crimson)'
+                };">
+                  ${
+                    grandTotal <= 0
+                      ? 'Add item prices above first'
+                      : Math.abs(diff) <= 0.05
+                      ? 'Matched ✓'
+                      : diff > 0
+                      ? `Remaining: ${formatINR(diff)}`
+                      : `Exceeds total by ${formatINR(Math.abs(diff))}`
+                  }
+                </span>
               </div>
 
               <div class="form-grid-3">
                 <div class="field">
                   <label>${isBuying ? 'Paid Now — Kachu Bill (₹)' : 'Collected Now — Kachu Bill (₹)'}</label>
-                  <input class="input num" type="number" step="0.01" min="0" max="${kachuAmount}" id="paid-kachu-input" value="${kachuPaid}" />
+                  <input class="input num" type="number" step="0.01" min="0" max="${kachuNum}" id="paid-kachu-input" placeholder="0" value="${escapeHtml(kachuPaid)}" />
                 </div>
                 <div class="field">
                   <label>${isBuying ? 'Paid Now — GST Bill (₹)' : 'Collected Now — GST Bill (₹)'}</label>
-                  <input class="input num" type="number" step="0.01" min="0" max="${gstAmount}" id="paid-gst-input" value="${gstPaid}" />
+                  <input class="input num" type="number" step="0.01" min="0" max="${gstNum}" id="paid-gst-input" placeholder="0" value="${escapeHtml(gstPaid)}" />
                 </div>
                 <div class="field">
                   <label>Payment Mode</label>
@@ -285,6 +293,11 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
       </div>
     `);
 
+    const newBody = document.querySelector('#active-modal-backdrop .modal-body');
+    if (newBody && prevScrollTop > 0) {
+      newBody.scrollTop = prevScrollTop;
+    }
+
     bindEvents();
   }
 
@@ -293,11 +306,39 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
     const gtEl = document.getElementById('grand-total-display');
     if (gtEl) gtEl.textContent = formatINR(grandTotal);
 
+    const kachuNum = toNum(kachuAmount);
+    const gstNum = toNum(gstAmount);
+    const splitSum = round2(kachuNum + gstNum);
+    const diff = round2(grandTotal - splitSum);
+
+    const paidKachuEl = document.getElementById('paid-kachu-input');
+    const paidGstEl = document.getElementById('paid-gst-input');
+    if (paidKachuEl) paidKachuEl.max = String(kachuNum);
+    if (paidGstEl) paidGstEl.max = String(gstNum);
+
+    const barEl = document.getElementById('split-balance-bar');
+    if (barEl) {
+      const statusText =
+        grandTotal <= 0
+          ? 'Add item prices above first'
+          : Math.abs(diff) <= 0.05
+          ? 'Matched ✓'
+          : diff > 0
+          ? `Remaining: ${formatINR(diff)}`
+          : `Exceeds total by ${formatINR(Math.abs(diff))}`;
+      const statusColor =
+        grandTotal > 0 && Math.abs(diff) <= 0.05 ? 'var(--emerald)' : 'var(--crimson)';
+      barEl.innerHTML = `
+        <span>Entered Split: <strong class="num">${formatINR(splitSum)}</strong> / <strong class="num">${formatINR(grandTotal)}</strong></span>
+        <span class="num" style="font-weight: 700; color: ${statusColor};">${statusText}</span>
+      `;
+    }
+
     const paidNowEl = document.getElementById('paid-now-summary');
     const pendingNowEl = document.getElementById('pending-now-summary');
-    const paidNow = round2(kachuPaid + gstPaid);
+    const paidNow = round2(toNum(kachuPaid) + toNum(gstPaid));
     if (paidNowEl) paidNowEl.textContent = formatINR(paidNow);
-    if (pendingNowEl) pendingNowEl.textContent = formatINR(round2(grandTotal - paidNow));
+    if (pendingNowEl) pendingNowEl.textContent = formatINR(round2(Math.max(0, grandTotal - paidNow)));
   }
 
   function bindEvents() {
@@ -338,7 +379,6 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
       btn.addEventListener('click', () => {
         const idx = Number(btn.dataset.removeLine);
         lineItems.splice(idx, 1);
-        syncSplitDefaults(getGrandTotal());
         renderModal();
       });
     });
@@ -355,7 +395,6 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
             ? Number(matched.last_buy_price || 0)
             : Number(matched.default_sell_price || matched.last_buy_price || 0);
         }
-        syncSplitDefaults(getGrandTotal());
         renderModal();
       });
       input.addEventListener('input', (e) => {
@@ -374,9 +413,6 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
             round2(lineItems[idx].quantity * lineItems[idx].price_per_piece)
           );
         }
-        syncSplitDefaults(getGrandTotal());
-        document.getElementById('split-kachu-input').value = kachuAmount;
-        document.getElementById('split-gst-input').value = gstAmount;
         refreshTotalsInDOM();
       });
     });
@@ -391,75 +427,27 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
             round2(lineItems[idx].quantity * lineItems[idx].price_per_piece)
           );
         }
-        syncSplitDefaults(getGrandTotal());
-        document.getElementById('split-kachu-input').value = kachuAmount;
-        document.getElementById('split-gst-input').value = gstAmount;
         refreshTotalsInDOM();
       });
     });
 
     document.getElementById('split-kachu-input').addEventListener('input', (e) => {
-      const total = getGrandTotal();
-      lastEditedSplit = 'kachu';
-      kachuAmount = Math.min(Math.max(0, round2(e.target.value)), total);
-      gstAmount = round2(total - kachuAmount);
-      document.getElementById('split-gst-input').value = gstAmount;
-      kachuPaid = Math.min(kachuPaid, kachuAmount);
-      gstPaid = Math.min(gstPaid, gstAmount);
-      document.getElementById('paid-kachu-input').value = kachuPaid;
-      document.getElementById('paid-gst-input').value = gstPaid;
+      kachuAmount = e.target.value;
       refreshTotalsInDOM();
     });
 
     document.getElementById('split-gst-input').addEventListener('input', (e) => {
-      const total = getGrandTotal();
-      lastEditedSplit = 'gst';
-      gstAmount = Math.min(Math.max(0, round2(e.target.value)), total);
-      kachuAmount = round2(total - gstAmount);
-      document.getElementById('split-kachu-input').value = kachuAmount;
-      kachuPaid = Math.min(kachuPaid, kachuAmount);
-      gstPaid = Math.min(gstPaid, gstAmount);
-      document.getElementById('paid-kachu-input').value = kachuPaid;
-      document.getElementById('paid-gst-input').value = gstPaid;
+      gstAmount = e.target.value;
       refreshTotalsInDOM();
     });
 
-    document.getElementById('preset-gst').addEventListener('click', () => {
-      const total = getGrandTotal();
-      lastEditedSplit = 'gst';
-      gstAmount = total;
-      kachuAmount = 0;
-      kachuPaid = 0;
-      gstPaid = Math.min(gstPaid, gstAmount);
-      renderModal();
-    });
-
-    document.getElementById('preset-kachu').addEventListener('click', () => {
-      const total = getGrandTotal();
-      lastEditedSplit = 'kachu';
-      kachuAmount = total;
-      gstAmount = 0;
-      gstPaid = 0;
-      kachuPaid = Math.min(kachuPaid, kachuAmount);
-      renderModal();
-    });
-
-    document.getElementById('preset-half').addEventListener('click', () => {
-      const total = getGrandTotal();
-      kachuAmount = round2(total / 2);
-      gstAmount = round2(total - kachuAmount);
-      kachuPaid = Math.min(kachuPaid, kachuAmount);
-      gstPaid = Math.min(gstPaid, gstAmount);
-      renderModal();
-    });
-
     document.getElementById('paid-kachu-input').addEventListener('input', (e) => {
-      kachuPaid = Math.min(Math.max(0, round2(e.target.value)), kachuAmount);
+      kachuPaid = e.target.value;
       refreshTotalsInDOM();
     });
 
     document.getElementById('paid-gst-input').addEventListener('input', (e) => {
-      gstPaid = Math.min(Math.max(0, round2(e.target.value)), gstAmount);
+      gstPaid = e.target.value;
       refreshTotalsInDOM();
     });
 
@@ -483,8 +471,21 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
         showToast('Grand total must be greater than ₹0.', 'error');
         return;
       }
-      if (Math.abs(round2(kachuAmount + gstAmount) - grandTotal) > 0.05) {
+      const kachuNum = toNum(kachuAmount);
+      const gstNum = toNum(gstAmount);
+      const kachuPaidNum = toNum(kachuPaid);
+      const gstPaidNum = toNum(gstPaid);
+
+      if (Math.abs(round2(kachuNum + gstNum) - grandTotal) > 0.05) {
         showToast('Kachu Amount + GST Amount must equal Grand Total.', 'error');
+        return;
+      }
+      if (kachuPaidNum > kachuNum) {
+        showToast('Paid Kachu amount cannot exceed Kachu Bill Amount.', 'error');
+        return;
+      }
+      if (gstPaidNum > gstNum) {
+        showToast('Paid GST amount cannot exceed GST Bill Amount.', 'error');
         return;
       }
 
@@ -507,10 +508,10 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
             quantity: Number(row.quantity),
             price_per_piece: Number(row.price_per_piece),
           })),
-          kachu_amount: kachuAmount,
-          gst_amount: gstAmount,
-          kachu_paid: kachuPaid,
-          gst_paid: gstPaid,
+          kachu_amount: kachuNum,
+          gst_amount: gstNum,
+          kachu_paid: kachuPaidNum,
+          gst_paid: gstPaidNum,
           payment_mode: paymentMode,
           notes,
         });
