@@ -1,5 +1,13 @@
+import { icons } from '../icons.js';
 import { openPaymentModal, openViewBillModal, openCreateBillModal } from '../components/billModal.js';
-import { escapeHtml, formatDate, formatINR, formatQty } from '../utils.js';
+import {
+  animateSegmentedControl,
+  escapeHtml,
+  formatDate,
+  formatINR,
+  formatQty,
+  initSegmentedControls,
+} from '../utils.js';
 
 export function renderDashboardView({ state, reloadData }) {
   const bills = state.data.bills;
@@ -36,28 +44,33 @@ export function renderDashboardView({ state, reloadData }) {
           const isGst = b.bill_type === 'gst';
           return `
             <tr>
-              <td style="font-weight: 700; color: var(--bg-sidebar);">${escapeHtml(b.bill_no)}</td>
+              <td style="font-weight: 600;">${escapeHtml(b.bill_no)}</td>
               <td>
                 <span class="badge ${isBuying ? 'badge-buying' : 'badge-selling'}">
+                  <span class="badge-dot"></span>
                   ${isBuying ? 'Buying' : 'Selling'}
                 </span>
               </td>
               <td>
                 <span class="badge ${isGst ? 'badge-gst' : 'badge-kachu'}">
-                  ${isGst ? 'GST Bill' : 'Kachu / Paka'}
+                  <span class="badge-dot"></span>
+                  ${isGst ? 'GST' : 'Kachu'}
                 </span>
               </td>
-              <td>${formatDate(b.bill_date)}</td>
+              <td style="color: var(--text-secondary);">${formatDate(b.bill_date)}</td>
               <td>
-                <div style="font-weight: 600;">${escapeHtml(b.party_name)}</div>
-                <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(b.party_firm || b.party_phone || '')}</div>
+                <div style="font-weight: 500;">${escapeHtml(b.party_name)}</div>
+                <div style="font-size: 12px; color: var(--text-secondary);">${escapeHtml(b.party_firm || b.party_phone || '')}</div>
               </td>
               <td class="text-right num" style="font-weight: 600;">${formatINR(b.amount)}</td>
               <td class="text-right num" style="color: var(--emerald);">${formatINR(b.paid_amount)}</td>
-              <td class="text-right num" style="color: var(--crimson); font-weight: 700;">${formatINR(b.pending_amount)}</td>
+              <td class="text-right num" style="color: var(--terracotta); font-weight: 600;">${formatINR(b.pending_amount)}</td>
               <td class="text-right">
                 <div style="display: inline-flex; gap: 6px;">
-                  <button class="btn btn-outline btn-sm" data-dash-view="${b.id}">View</button>
+                  <button class="btn btn-soft btn-sm" data-dash-view="${b.id}">
+                    ${icons.eye(14)}
+                    <span>View</span>
+                  </button>
                   <button class="btn btn-emerald btn-sm" data-dash-pay="${b.id}">
                     ${isBuying ? 'Pay' : 'Collect'}
                   </button>
@@ -71,8 +84,9 @@ export function renderDashboardView({ state, reloadData }) {
       <tr>
         <td colspan="9">
           <div class="empty-state">
-            <h4>All bills settled!</h4>
-            <p>There are no pending bills in this category right now.</p>
+            <div class="empty-state-icon">${icons.check(22)}</div>
+            <p>All bills are settled with zero pending balance.</p>
+            <button class="btn btn-accent btn-sm" id="empty-new-selling">${icons.plus(15)}<span>Create Selling Bill</span></button>
           </div>
         </td>
       </tr>
@@ -80,77 +94,78 @@ export function renderDashboardView({ state, reloadData }) {
 
   const container = document.getElementById('page-content');
   container.innerHTML = `
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
-      <div class="kpi-section-title" style="margin: 0;">Buying Totals (Purchases)</div>
+    <div class="kpi-section-header">
+      <div class="kpi-section-title" style="margin: 0;">Buying Totals</div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <button class="btn btn-outline btn-sm" id="dash-new-buying">+ New Buying Bill</button>
-        <button class="btn btn-accent btn-sm" id="dash-new-selling">+ New Selling Bill</button>
+        <button class="btn btn-soft btn-sm" id="dash-new-buying">${icons.plus(15)}<span>Buying Bill</span></button>
+        <button class="btn btn-accent btn-sm" id="dash-new-selling">${icons.plus(15)}<span>Selling Bill</span></button>
       </div>
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi-card highlight-dark">
-        <div class="kpi-label">Total Buying Bill Amount</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Buying Billed</div>
         <div class="kpi-value num">${formatINR(buyTotal)}</div>
         <div class="kpi-sub">
           <span>Kachu: ${formatINR(buyKachu)}</span>
           <span>GST: ${formatINR(buyGst)}</span>
         </div>
       </div>
-      <div class="kpi-card highlight-emerald">
+      <div class="kpi-card">
         <div class="kpi-label">Total Buying Paid</div>
         <div class="kpi-value emerald num">${formatINR(buyPaid)}</div>
-        <div class="kpi-sub"><span>Across ${buying.length} buying bills</span></div>
+        <div class="kpi-sub"><span>${buying.length} buying bills</span></div>
       </div>
-      <div class="kpi-card highlight-crimson">
-        <div class="kpi-label">Total Buying Pending (To Pay)</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Pending to Pay</div>
         <div class="kpi-value crimson num">${formatINR(buyPending)}</div>
-        <div class="kpi-sub"><span>${buying.filter((b) => Number(b.pending_amount) > 0).length} pending buying bills</span></div>
+        <div class="kpi-sub"><span>${buying.filter((b) => Number(b.pending_amount) > 0).length} pending bills</span></div>
       </div>
     </div>
 
-    <div class="kpi-section-title">Selling Totals (Sales)</div>
+    <div class="kpi-section-title">Selling Totals</div>
     <div class="kpi-grid">
-      <div class="kpi-card highlight-dark">
-        <div class="kpi-label">Total Selling Bill Amount</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Selling Billed</div>
         <div class="kpi-value num">${formatINR(sellTotal)}</div>
         <div class="kpi-sub">
           <span>Kachu: ${formatINR(sellKachu)}</span>
           <span>GST: ${formatINR(sellGst)}</span>
         </div>
       </div>
-      <div class="kpi-card highlight-emerald">
-        <div class="kpi-label">Total Selling Collected</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Collected</div>
         <div class="kpi-value emerald num">${formatINR(sellPaid)}</div>
-        <div class="kpi-sub"><span>Across ${selling.length} selling bills</span></div>
+        <div class="kpi-sub"><span>${selling.length} selling bills</span></div>
       </div>
-      <div class="kpi-card highlight-crimson">
-        <div class="kpi-label">Total Selling Pending (To Collect)</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Pending to Collect</div>
         <div class="kpi-value crimson num">${formatINR(sellPending)}</div>
-        <div class="kpi-sub"><span>${selling.filter((b) => Number(b.pending_amount) > 0).length} pending selling bills</span></div>
+        <div class="kpi-sub"><span>${selling.filter((b) => Number(b.pending_amount) > 0).length} pending bills</span></div>
       </div>
     </div>
 
-    <div class="kpi-section-title">Overall Business &amp; Inventory Snapshot</div>
+    <div class="kpi-section-title">Inventory &amp; Overall</div>
     <div class="kpi-grid">
-      <div class="kpi-card highlight-gold">
-        <div class="kpi-label">Dealers Registered</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Dealers</div>
         <div class="kpi-value num">${state.data.dealers.length}</div>
       </div>
-      <div class="kpi-card highlight-gold">
-        <div class="kpi-label">Stock Items / Units</div>
-        <div class="kpi-value num">${state.data.stock.length} <span style="font-size: 14px; color: var(--text-muted);">(${formatQty(totalUnits)} units)</span></div>
+      <div class="kpi-card">
+        <div class="kpi-label">Stock Items</div>
+        <div class="kpi-value num">${state.data.stock.length}</div>
+        <div class="kpi-sub"><span>${formatQty(totalUnits)} units total</span></div>
       </div>
-      <div class="kpi-card highlight-emerald">
-        <div class="kpi-label">Current Stock Valuation</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Stock Valuation</div>
         <div class="kpi-value emerald num">${formatINR(stockValue)}</div>
       </div>
-      <div class="kpi-card highlight-dark">
-        <div class="kpi-label">Combined Total Bills (Buy + Sell)</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Combined Billed</div>
         <div class="kpi-value num">${formatINR(buyTotal + sellTotal)}</div>
         <div class="kpi-sub">
-          <span>Total Paid: ${formatINR(buyPaid + sellPaid)}</span>
-          <span>Pending: ${formatINR(buyPending + sellPending)}</span>
+          <span>Paid: ${formatINR(buyPaid + sellPaid)}</span>
+          <span>Due: ${formatINR(buyPending + sellPending)}</span>
         </div>
       </div>
     </div>
@@ -159,18 +174,19 @@ export function renderDashboardView({ state, reloadData }) {
       <div class="card-header">
         <div>
           <h3 class="card-title">Pending Bills (${allPending.length})</h3>
-          <div style="font-size: 12px; color: var(--text-muted);">
-            Bills stay listed here until the pending amount reaches ₹0.00
+          <div style="font-size: 13px; color: var(--text-secondary);">
+            Remains listed until pending amount reaches ₹0
           </div>
         </div>
-        <div class="tabs">
-          <button class="tab-btn ${pendingTab === 'all' ? 'active' : ''}" data-dash-tab="all">
-            All Pending (${allPending.length})
+        <div class="segmented" id="dash-pending-seg">
+          <div class="segmented-thumb"></div>
+          <button class="segmented-btn ${pendingTab === 'all' ? 'active' : ''}" data-dash-tab="all">
+            All (${allPending.length})
           </button>
-          <button class="tab-btn ${pendingTab === 'buying' ? 'active' : ''}" data-dash-tab="buying">
+          <button class="segmented-btn ${pendingTab === 'buying' ? 'active' : ''}" data-dash-tab="buying">
             To Pay (${allPending.filter((b) => b.flow_type === 'buying').length})
           </button>
-          <button class="tab-btn ${pendingTab === 'selling' ? 'active' : ''}" data-dash-tab="selling">
+          <button class="segmented-btn ${pendingTab === 'selling' ? 'active' : ''}" data-dash-tab="selling">
             To Collect (${allPending.filter((b) => b.flow_type === 'selling').length})
           </button>
         </div>
@@ -196,6 +212,8 @@ export function renderDashboardView({ state, reloadData }) {
     </div>
   `;
 
+  initSegmentedControls(container);
+
   document.getElementById('dash-new-buying').addEventListener('click', () => {
     openCreateBillModal({ state, flowType: 'buying', reloadData });
   });
@@ -204,10 +222,19 @@ export function renderDashboardView({ state, reloadData }) {
     openCreateBillModal({ state, flowType: 'selling', reloadData });
   });
 
+  const emptySellBtn = document.getElementById('empty-new-selling');
+  if (emptySellBtn) {
+    emptySellBtn.addEventListener('click', () => {
+      openCreateBillModal({ state, flowType: 'selling', reloadData });
+    });
+  }
+
+  const segEl = document.getElementById('dash-pending-seg');
   container.querySelectorAll('[data-dash-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.dashboardPendingTab = btn.dataset.dashTab;
-      renderDashboardView({ state, reloadData });
+      animateSegmentedControl(segEl, btn);
+      setTimeout(() => renderDashboardView({ state, reloadData }), 180);
     });
   });
 

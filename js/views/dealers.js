@@ -1,5 +1,13 @@
+import { icons } from '../icons.js';
 import { upsertDealer, deleteDealer } from '../supabase.js';
-import { escapeHtml, formatINR, openModal, closeModal, showToast } from '../utils.js';
+import {
+  closeModal,
+  escapeHtml,
+  formatINR,
+  openConfirmSheet,
+  openModal,
+  showToast,
+} from '../utils.js';
 
 export function renderDealersView({ state, reloadData }) {
   const query = (state.dealerSearch || '').trim().toLowerCase();
@@ -11,7 +19,6 @@ export function renderDealersView({ state, reloadData }) {
       .includes(query);
   });
 
-  // Compute per-dealer bill stats
   const dealerStats = {};
   for (const b of state.data.bills) {
     if (!b.dealer_id) continue;
@@ -30,21 +37,21 @@ export function renderDealersView({ state, reloadData }) {
           return `
             <tr>
               <td>
-                <div style="font-weight: 600; color: var(--bg-sidebar);">${escapeHtml(d.dealer_name)}</div>
-                <div style="font-size: 12px; color: var(--text-muted);">${st.count} bill${st.count === 1 ? '' : 's'}</div>
+                <div style="font-weight: 600;">${escapeHtml(d.dealer_name)}</div>
+                <div style="font-size: 12px; color: var(--text-secondary);">${st.count} bill${st.count === 1 ? '' : 's'}</div>
               </td>
               <td>${escapeHtml(d.firm_name)}</td>
-              <td><span style="font-family: monospace; font-size: 12.5px;">${escapeHtml(d.gst_number || '—')}</span></td>
+              <td><span style="font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px;">${escapeHtml(d.gst_number || '—')}</span></td>
               <td class="num">${escapeHtml(d.phone)}</td>
-              <td style="max-width: 240px;">${escapeHtml(d.address || '—')}</td>
+              <td style="max-width: 240px; color: var(--text-secondary);">${escapeHtml(d.address || '—')}</td>
               <td class="text-right num">${formatINR(st.total)}</td>
-              <td class="text-right num" style="font-weight: 600; color: ${st.pending > 0 ? 'var(--crimson)' : 'var(--emerald)'};">
+              <td class="text-right num" style="font-weight: 600; color: ${st.pending > 0 ? 'var(--terracotta)' : 'var(--emerald)'};">
                 ${formatINR(st.pending)}
               </td>
               <td class="text-right">
                 <div style="display: inline-flex; gap: 6px;">
-                  <button class="btn btn-outline btn-sm" data-edit-dealer="${d.id}">Edit</button>
-                  <button class="btn btn-danger-outline btn-sm" data-del-dealer="${d.id}">Delete</button>
+                  <button class="btn btn-soft btn-sm" data-edit-dealer="${d.id}">${icons.edit(14)}<span>Edit</span></button>
+                  <button class="btn btn-danger-text btn-sm" data-del-dealer="${d.id}" aria-label="Delete">${icons.trash(14)}</button>
                 </div>
               </td>
             </tr>
@@ -55,8 +62,9 @@ export function renderDealersView({ state, reloadData }) {
       <tr>
         <td colspan="8">
           <div class="empty-state">
-            <h4>No dealers found</h4>
-            <p>Add a dealer with Dealer Name, Firm Name, GST Number, Phone, and Firm Address.</p>
+            <div class="empty-state-icon">${icons.users(22)}</div>
+            <p>Add your first dealer with firm name, GST number, phone, and address.</p>
+            <button class="btn btn-accent btn-sm" id="empty-add-dealer">${icons.plus(15)}<span>Add Dealer</span></button>
           </div>
         </td>
       </tr>
@@ -65,14 +73,17 @@ export function renderDealersView({ state, reloadData }) {
   const container = document.getElementById('page-content');
   container.innerHTML = `
     <div class="toolbar">
-      <input
-        type="search"
-        class="input search-box"
-        id="dealer-search-input"
-        placeholder="Search dealer, firm, GST, phone..."
-        value="${escapeHtml(state.dealerSearch || '')}"
-      />
-      <button class="btn btn-accent" id="btn-add-dealer">+ Add Dealer</button>
+      <div class="search-wrap">
+        ${icons.search(16)}
+        <input
+          type="search"
+          class="input"
+          id="dealer-search-input"
+          placeholder="Search dealer, firm, GST, phone..."
+          value="${escapeHtml(state.dealerSearch || '')}"
+        />
+      </div>
+      <button class="btn btn-accent" id="btn-add-dealer">${icons.plus(16)}<span>Add Dealer</span></button>
     </div>
 
     <div class="card">
@@ -109,9 +120,10 @@ export function renderDealersView({ state, reloadData }) {
     }
   });
 
-  document.getElementById('btn-add-dealer').addEventListener('click', () => {
-    openDealerFormModal({ businessId: state.businessId, dealer: null, reloadData });
-  });
+  const openNew = () => openDealerFormModal({ businessId: state.businessId, dealer: null, reloadData });
+  document.getElementById('btn-add-dealer').addEventListener('click', openNew);
+  const emptyBtn = document.getElementById('empty-add-dealer');
+  if (emptyBtn) emptyBtn.addEventListener('click', openNew);
 
   container.querySelectorAll('[data-edit-dealer]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -121,19 +133,25 @@ export function renderDealersView({ state, reloadData }) {
   });
 
   container.querySelectorAll('[data-del-dealer]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', () => {
       const dealer = state.data.dealers.find((x) => x.id === btn.dataset.delDealer);
       if (!dealer) return;
-      if (!window.confirm(`Delete dealer "${dealer.dealer_name}" (${dealer.firm_name})? Existing bills will keep their saved details.`)) {
-        return;
-      }
-      try {
-        await deleteDealer(state.businessId, dealer.id);
-        showToast('Dealer deleted.', 'success');
-        await reloadData();
-      } catch (err) {
-        showToast(err.message || 'Failed to delete dealer.', 'error');
-      }
+      openConfirmSheet({
+        title: 'Delete Dealer',
+        message: `Remove "${dealer.dealer_name}" (${dealer.firm_name}) from dealers? Existing bills keep their saved details.`,
+        confirmLabel: 'Delete',
+        onConfirm: async () => {
+          try {
+            await deleteDealer(state.businessId, dealer.id);
+            closeModal();
+            showToast('Dealer deleted.', 'success');
+            await reloadData();
+          } catch (err) {
+            closeModal();
+            showToast(err.message || 'Failed to delete dealer.', 'error');
+          }
+        },
+      });
     });
   });
 }
@@ -142,9 +160,10 @@ export function openDealerFormModal({ businessId, dealer = null, reloadData, onC
   const isEdit = Boolean(dealer);
   openModal(`
     <div class="modal">
+      <div class="sheet-handle"></div>
       <div class="modal-header">
         <h3>${isEdit ? 'Edit Dealer' : 'Add New Dealer'}</h3>
-        <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
+        <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
       </div>
       <form id="dealer-form">
         <div class="modal-body">
@@ -174,7 +193,7 @@ export function openDealerFormModal({ businessId, dealer = null, reloadData, onC
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+          <button type="button" class="btn btn-soft" data-close-modal>Cancel</button>
           <button type="submit" class="btn btn-accent" id="dealer-submit-btn">${isEdit ? 'Save Changes' : 'Save Dealer'}</button>
         </div>
       </form>
@@ -200,7 +219,7 @@ export function openDealerFormModal({ businessId, dealer = null, reloadData, onC
         dealer?.id || null
       );
       closeModal();
-      showToast(isEdit ? 'Dealer updated!' : 'Dealer added!', 'success');
+      showToast(isEdit ? 'Dealer updated' : 'Dealer added', 'success');
       await reloadData();
       if (onCreated) onCreated(saved);
     } catch (err) {

@@ -1,3 +1,4 @@
+import { icons } from '../icons.js';
 import { adjustStockManual } from '../supabase.js';
 import { escapeHtml, formatDate, formatINR, formatQty, openModal, closeModal, showToast } from '../utils.js';
 
@@ -19,18 +20,22 @@ export function renderStockView({ state, reloadData }) {
         .map((s) => {
           const qty = Number(s.quantity || 0);
           const value = qty * Number(s.last_buy_price || 0);
+          const qtyColor = qty <= 0 ? 'var(--terracotta)' : qty <= 5 ? 'var(--umber)' : 'var(--emerald)';
           return `
             <tr>
-              <td style="font-weight: 600; color: var(--bg-sidebar);">${escapeHtml(s.item_name)}</td>
-              <td class="text-right num" style="font-weight: 700; color: ${qty <= 0 ? 'var(--crimson)' : qty <= 5 ? 'var(--umber)' : 'var(--emerald)'};">
+              <td style="font-weight: 600;">${escapeHtml(s.item_name)}</td>
+              <td class="text-right num" style="font-weight: 600; color: ${qtyColor};">
                 ${formatQty(qty)} ${escapeHtml(s.unit || 'pcs')}
               </td>
               <td class="text-right num">${formatINR(s.last_buy_price)}</td>
               <td class="text-right num">${formatINR(s.default_sell_price)}</td>
               <td class="text-right num" style="font-weight: 600;">${formatINR(value)}</td>
-              <td>${formatDate(String(s.updated_at || '').slice(0, 10))}</td>
+              <td style="color: var(--text-secondary);">${formatDate(String(s.updated_at || '').slice(0, 10))}</td>
               <td class="text-right">
-                <button class="btn btn-outline btn-sm" data-adjust-item="${escapeHtml(s.item_name)}">+ / - Adjust</button>
+                <button class="btn btn-soft btn-sm" data-adjust-item="${escapeHtml(s.item_name)}">
+                  ${icons.sliders(14)}
+                  <span>Adjust</span>
+                </button>
               </td>
             </tr>
           `;
@@ -40,8 +45,9 @@ export function renderStockView({ state, reloadData }) {
       <tr>
         <td colspan="7">
           <div class="empty-state">
-            <h4>No stock items yet</h4>
-            <p>Add stock manually or create a Buying Bill — purchased quantities are automatically added here.</p>
+            <div class="empty-state-icon">${icons.package(22)}</div>
+            <p>Add stock manually or create a Buying bill to populate inventory.</p>
+            <button class="btn btn-accent btn-sm" id="empty-add-stock">${icons.plus(15)}<span>Add Stock</span></button>
           </div>
         </td>
       </tr>
@@ -54,16 +60,16 @@ export function renderStockView({ state, reloadData }) {
           const delta = Number(m.change_qty || 0);
           const srcLabel =
             m.source_type === 'buying'
-              ? '<span class="badge badge-buying">Buying Bill</span>'
+              ? '<span class="badge badge-buying"><span class="badge-dot"></span>Buying</span>'
               : m.source_type === 'selling'
-              ? '<span class="badge badge-selling">Selling Bill</span>'
-              : '<span class="badge badge-kachu">Manual</span>';
+              ? '<span class="badge badge-selling"><span class="badge-dot"></span>Selling</span>'
+              : '<span class="badge badge-kachu"><span class="badge-dot"></span>Manual</span>';
           return `
             <tr>
-              <td>${formatDate(String(m.created_at || '').slice(0, 10))}</td>
+              <td style="color: var(--text-secondary);">${formatDate(String(m.created_at || '').slice(0, 10))}</td>
               <td style="font-weight: 600;">${escapeHtml(m.item_name)}</td>
               <td>${srcLabel}</td>
-              <td class="text-right num" style="font-weight: 700; color: ${delta >= 0 ? 'var(--emerald)' : 'var(--crimson)'};">
+              <td class="text-right num" style="font-weight: 600; color: ${delta >= 0 ? 'var(--emerald)' : 'var(--terracotta)'};">
                 ${delta >= 0 ? '+' : ''}${formatQty(delta)}
               </td>
               <td class="text-right num">${formatINR(m.unit_price)}</td>
@@ -74,8 +80,10 @@ export function renderStockView({ state, reloadData }) {
         .join('')
     : `
       <tr>
-        <td colspan="6" style="text-align: center; padding: 24px; color: var(--text-muted);">
-          No stock movements recorded yet.
+        <td colspan="6">
+          <div class="empty-state" style="padding: 32px 16px;">
+            <p>No stock movements recorded yet.</p>
+          </div>
         </td>
       </tr>
     `;
@@ -83,39 +91,42 @@ export function renderStockView({ state, reloadData }) {
   const container = document.getElementById('page-content');
   container.innerHTML = `
     <div class="kpi-grid">
-      <div class="kpi-card highlight-dark">
-        <div class="kpi-label">Distinct Stock Items</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Stock Items</div>
         <div class="kpi-value num">${state.data.stock.length}</div>
       </div>
-      <div class="kpi-card highlight-gold">
-        <div class="kpi-label">Total Units Available</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Units Available</div>
         <div class="kpi-value num">${formatQty(totalUnits)}</div>
       </div>
-      <div class="kpi-card highlight-emerald">
-        <div class="kpi-label">Estimated Stock Value</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Stock Valuation</div>
         <div class="kpi-value emerald num">${formatINR(totalValue)}</div>
       </div>
-      <div class="kpi-card highlight-crimson">
-        <div class="kpi-label">Low / Zero Stock Alerts (&le; 5)</div>
+      <div class="kpi-card">
+        <div class="kpi-label">Low Stock (&le; 5)</div>
         <div class="kpi-value crimson num">${lowStockCount}</div>
       </div>
     </div>
 
     <div class="toolbar">
-      <input
-        type="search"
-        class="input search-box"
-        id="stock-search-input"
-        placeholder="Search stock item name..."
-        value="${escapeHtml(state.stockSearch || '')}"
-      />
-      <button class="btn btn-accent" id="btn-add-stock">+ Add Stock Manually</button>
+      <div class="search-wrap">
+        ${icons.search(16)}
+        <input
+          type="search"
+          class="input"
+          id="stock-search-input"
+          placeholder="Search stock item name..."
+          value="${escapeHtml(state.stockSearch || '')}"
+        />
+      </div>
+      <button class="btn btn-accent" id="btn-add-stock">${icons.plus(16)}<span>Add Stock Manually</span></button>
     </div>
 
-    <div class="card" style="margin-bottom: 22px;">
+    <div class="card" style="margin-bottom: 24px;">
       <div class="card-header">
         <h3 class="card-title">Current Inventory (${items.length})</h3>
-        <span style="font-size: 12px; color: var(--text-muted);">Auto-updates on Buying (+) and Selling (-) bills</span>
+        <span style="font-size: 13px; color: var(--text-secondary);">Auto-updates on Buying (+) and Selling (-) bills</span>
       </div>
       <div class="table-wrap">
         <table>
@@ -126,7 +137,7 @@ export function renderStockView({ state, reloadData }) {
               <th class="text-right">Last Buy Price</th>
               <th class="text-right">Last Sell Price</th>
               <th class="text-right">Stock Value</th>
-              <th>Last Updated</th>
+              <th>Updated</th>
               <th class="text-right">Action</th>
             </tr>
           </thead>
@@ -167,9 +178,10 @@ export function renderStockView({ state, reloadData }) {
     }
   });
 
-  document.getElementById('btn-add-stock').addEventListener('click', () => {
-    openManualStockModal({ state, itemName: '', reloadData });
-  });
+  const openAdd = () => openManualStockModal({ state, itemName: '', reloadData });
+  document.getElementById('btn-add-stock').addEventListener('click', openAdd);
+  const emptyBtn = document.getElementById('empty-add-stock');
+  if (emptyBtn) emptyBtn.addEventListener('click', openAdd);
 
   container.querySelectorAll('[data-adjust-item]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -185,9 +197,10 @@ function openManualStockModal({ state, itemName = '', reloadData }) {
 
   openModal(`
     <div class="modal">
+      <div class="sheet-handle"></div>
       <div class="modal-header">
         <h3>${existing ? `Adjust Stock: ${escapeHtml(existing.item_name)}` : 'Add Stock Manually'}</h3>
-        <button class="modal-close" data-close-modal aria-label="Close">&times;</button>
+        <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
       </div>
       <form id="manual-stock-form">
         <div class="modal-body">
@@ -214,23 +227,25 @@ function openManualStockModal({ state, itemName = '', reloadData }) {
 
           <div class="form-grid-3">
             <div class="field">
-              <label>Quantity to Add (+ or -) <span class="req">*</span></label>
-              <input class="input" name="qty_delta" type="number" step="0.01" required placeholder="e.g. 50" />
+              <label>Qty Change (+ or -) <span class="req">*</span></label>
+              <input class="input num" name="qty_delta" type="number" step="0.01" required placeholder="e.g. 50" />
             </div>
             <div class="field">
               <label>Buy Price / Unit (₹)</label>
-              <input class="input" name="buy_price" type="number" step="0.01" min="0" value="${Number(existing?.last_buy_price || 0)}" />
+              <input class="input num" name="buy_price" type="number" step="0.01" min="0" value="${Number(existing?.last_buy_price || 0)}" />
             </div>
             <div class="field">
               <label>Sell Price / Unit (₹)</label>
-              <input class="input" name="sell_price" type="number" step="0.01" min="0" value="${Number(existing?.default_sell_price || 0)}" />
+              <input class="input num" name="sell_price" type="number" step="0.01" min="0" value="${Number(existing?.default_sell_price || 0)}" />
             </div>
           </div>
 
           ${
             existing
-              ? `<div style="font-size: 12.5px; color: var(--text-secondary); background: var(--bg-subtle); padding: 10px 12px; border-radius: 8px;">
-                  Current available stock: <strong>${formatQty(existing.quantity)} ${escapeHtml(existing.unit)}</strong>. Enter positive qty to add or negative qty (e.g. -5) to reduce.
+              ? `<div class="dealer-preview-box">
+                  <div style="grid-column: 1 / -1;">
+                    <span>Current available:</span> <strong>${formatQty(existing.quantity)} ${escapeHtml(existing.unit)}</strong>. Enter positive qty to add or negative (e.g. -5) to reduce.
+                  </div>
                 </div>`
               : ''
           }
@@ -241,7 +256,7 @@ function openManualStockModal({ state, itemName = '', reloadData }) {
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+          <button type="button" class="btn btn-soft" data-close-modal>Cancel</button>
           <button type="submit" class="btn btn-accent" id="stock-submit-btn">Save Stock</button>
         </div>
       </form>
@@ -264,7 +279,7 @@ function openManualStockModal({ state, itemName = '', reloadData }) {
         note: fd.get('note') || 'Manual stock entry',
       });
       closeModal();
-      showToast('Stock updated!', 'success');
+      showToast('Stock updated', 'success');
       await reloadData();
     } catch (err) {
       showToast(err.message || 'Failed to update stock.', 'error');

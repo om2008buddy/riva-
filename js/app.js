@@ -1,10 +1,11 @@
 import { BUSINESSES } from './config.js';
-import { fetchBusinessData, isSchemaMissingError } from './supabase.js';
+import { icons } from './icons.js';
+import { fetchBusinessData, fetchLandingStats, isSchemaMissingError } from './supabase.js';
 import { renderDashboardView } from './views/dashboard.js';
 import { renderDealersView } from './views/dealers.js';
 import { renderStockView } from './views/stock.js';
 import { renderBillingView } from './views/billing.js';
-import { escapeHtml, showToast } from './utils.js';
+import { closeModal, escapeHtml, formatINR, showToast } from './utils.js';
 
 const STORAGE_KEY = 'riva_active_business_id';
 
@@ -14,7 +15,7 @@ const state = {
   loading: false,
   schemaMissing: false,
   lastError: null,
-  mobileNavOpen: false,
+  landingStats: null,
   dashboardPendingTab: 'all',
   buyingFilter: 'all',
   sellingFilter: 'all',
@@ -34,39 +35,34 @@ const state = {
 };
 
 const NAV_ITEMS = [
-  {
-    id: 'dashboard',
-    label: 'Dashboard',
-    icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>`,
-  },
-  {
-    id: 'dealers',
-    label: 'Dealers',
-    icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
-  },
-  {
-    id: 'stock',
-    label: 'Stock',
-    icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>`,
-  },
-  {
-    id: 'buying',
-    label: 'Buying',
-    icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`,
-  },
-  {
-    id: 'selling',
-    label: 'Selling',
-    icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>`,
-  },
+  { id: 'dashboard', label: 'Dashboard', icon: icons.dashboard },
+  { id: 'dealers', label: 'Dealers', icon: icons.users },
+  { id: 'stock', label: 'Stock', icon: icons.package },
+  { id: 'buying', label: 'Buying', icon: icons.shoppingBag },
+  { id: 'selling', label: 'Selling', icon: icons.fileText },
 ];
 
 const PAGE_TITLES = {
-  dashboard: { title: 'Dashboard', subtitle: 'All totals, Kachu & GST breakdown, and live pending bills' },
-  dealers: { title: 'Dealers', subtitle: 'Manage dealer names, firms, GST numbers, phones & addresses' },
-  stock: { title: 'Stock Inventory', subtitle: 'Manual stock entries & live sync with Buying and Selling bills' },
-  buying: { title: 'Buying Bills', subtitle: 'Purchase bills with Kachu / Paka & GST split and payment tracking' },
-  selling: { title: 'Selling Bills', subtitle: 'Sales bills (optional dealer) with Kachu / Paka & GST split' },
+  dashboard: {
+    title: 'Dashboard',
+    subtitle: 'Totals, Kachu & GST breakdown, and live pending bills',
+  },
+  dealers: {
+    title: 'Dealers',
+    subtitle: 'Dealer directory, GST numbers, phones, and firm addresses',
+  },
+  stock: {
+    title: 'Stock',
+    subtitle: 'Manual entries and live sync from Buying and Selling bills',
+  },
+  buying: {
+    title: 'Buying',
+    subtitle: 'Purchase bills with Kachu / Paka & GST split and payments',
+  },
+  selling: {
+    title: 'Selling',
+    subtitle: 'Sales bills with optional dealer, Kachu & GST split, and collections',
+  },
 };
 
 async function reloadData() {
@@ -102,22 +98,53 @@ function switchToSelector() {
   renderLanding();
 }
 
-function renderLanding() {
+async function loadLandingStats() {
+  try {
+    const stats = await fetchLandingStats();
+    if (stats && !state.businessId) {
+      state.landingStats = stats;
+      renderLanding(false);
+    }
+  } catch {
+    // Silent fallback when schema isn't ready yet
+  }
+}
+
+function renderLanding(triggerFetch = true) {
+  document.body.classList.remove('modal-open');
+  document.documentElement.classList.remove('modal-open');
+  document.body.style.top = '';
+
   const root = document.getElementById('app');
   const cards = Object.values(BUSINESSES)
-    .map(
-      (b) => `
-      <button class="business-card" data-select-business="${b.id}">
-        <div class="business-logo-box">${b.logoSvg}</div>
-        <h2>${escapeHtml(b.name)}</h2>
-        <p>${escapeHtml(b.tagline)}</p>
-        <span class="business-cta">
-          Open Workspace
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-        </span>
-      </button>
-    `
-    )
+    .map((b) => {
+      const st = state.landingStats?.[b.id];
+      return `
+        <button class="business-card" data-select-business="${b.id}">
+          <div class="business-logo-box">${b.logoSvg}</div>
+          <h2>${escapeHtml(b.name)}</h2>
+          <p>${escapeHtml(b.tagline)}</p>
+          <div class="business-stats-row">
+            <div class="business-stat">
+              <span class="business-stat-label">Dealers</span>
+              <span class="business-stat-val">${st ? st.dealers : '—'}</span>
+            </div>
+            <div class="business-stat">
+              <span class="business-stat-label">Stock</span>
+              <span class="business-stat-val">${st ? st.stock : '—'}</span>
+            </div>
+            <div class="business-stat">
+              <span class="business-stat-label">Pending</span>
+              <span class="business-stat-val">${st ? formatINR(st.pendingAmount) : '—'}</span>
+            </div>
+          </div>
+          <span class="business-cta">
+            Open Workspace
+            ${icons.arrowRight(16)}
+          </span>
+        </button>
+      `;
+    })
     .join('');
 
   root.innerHTML = `
@@ -126,7 +153,7 @@ function renderLanding() {
         <div class="landing-eyebrow">Billing &amp; Inventory Suite</div>
         <h1 class="landing-title">Select Your Business</h1>
         <p class="landing-subtitle">
-          Choose a workspace below. Both businesses share the same billing, Kachu/GST split, dealer, and stock tools with separate ledgers.
+          Choose a workspace to manage dealers, stock, and Kachu / GST split billing with isolated ledgers.
         </p>
       </div>
       <section class="business-grid">${cards}</section>
@@ -136,23 +163,33 @@ function renderLanding() {
   root.querySelectorAll('[data-select-business]').forEach((btn) => {
     btn.addEventListener('click', () => selectBusiness(btn.dataset.selectBusiness));
   });
+
+  if (triggerFetch) {
+    loadLandingStats();
+  }
 }
 
-function setMobileNav(open) {
-  state.mobileNavOpen = Boolean(open);
-  const shell = document.getElementById('app-shell');
-  const sidebar = document.getElementById('sidebar');
-  const backdrop = document.getElementById('sidebar-backdrop');
-  if (shell) shell.classList.toggle('nav-open', state.mobileNavOpen);
-  if (sidebar) sidebar.classList.toggle('open', state.mobileNavOpen);
-  if (backdrop) backdrop.classList.toggle('open', state.mobileNavOpen);
-  document.body.style.overflow = state.mobileNavOpen ? 'hidden' : '';
+function renderSkeletonPage() {
+  return `
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="skeleton" style="height: 14px; width: 48%;"></div><div class="skeleton" style="height: 36px; width: 72%; margin-top: 8px;"></div></div>
+      <div class="kpi-card"><div class="skeleton" style="height: 14px; width: 52%;"></div><div class="skeleton" style="height: 36px; width: 64%; margin-top: 8px;"></div></div>
+      <div class="kpi-card"><div class="skeleton" style="height: 14px; width: 44%;"></div><div class="skeleton" style="height: 36px; width: 68%; margin-top: 8px;"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="skeleton" style="height: 20px; width: 180px;"></div></div>
+      <div class="card-body" style="display: flex; flex-direction: column; gap: 16px;">
+        <div class="skeleton" style="height: 44px; width: 100%;"></div>
+        <div class="skeleton" style="height: 44px; width: 100%;"></div>
+        <div class="skeleton" style="height: 44px; width: 100%;"></div>
+      </div>
+    </div>
+  `;
 }
 
 function renderAppShell() {
   const biz = BUSINESSES[state.businessId];
   if (!biz) {
-    document.body.style.overflow = '';
     renderLanding();
     return;
   }
@@ -162,18 +199,8 @@ function renderAppShell() {
 
   const root = document.getElementById('app');
   root.innerHTML = `
-    <div class="app-shell ${state.mobileNavOpen ? 'nav-open' : ''}" id="app-shell">
-      <div class="sidebar-backdrop ${state.mobileNavOpen ? 'open' : ''}" id="sidebar-backdrop" aria-hidden="true"></div>
-
-      <aside class="sidebar ${state.mobileNavOpen ? 'open' : ''}" id="sidebar">
-        <div class="sidebar-mobile-bar">
-          <span class="sidebar-mobile-title">Navigation</span>
-          <button class="sidebar-close-btn" id="btn-close-sidebar" aria-label="Close Menu">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-            <span>Close</span>
-          </button>
-        </div>
-
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
         <div class="brand-panel">
           <div class="brand-logo-sm">${biz.logoSvg}</div>
           <div class="brand-meta">
@@ -184,7 +211,7 @@ function renderAppShell() {
 
         <button class="switch-btn" id="btn-switch-business">
           <span>Switch Business</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+          ${icons.repeat(15)}
         </button>
 
         <div class="nav-section-label">Menu</div>
@@ -200,7 +227,7 @@ function renderAppShell() {
                 : null;
             return `
               <button class="nav-item ${state.activePage === item.id ? 'active' : ''}" data-nav="${item.id}">
-                <span class="nav-item-left">${item.icon}<span>${item.label}</span></span>
+                <span class="nav-item-left">${item.icon(18)}<span>${item.label}</span></span>
                 ${badgeVal !== null ? `<span class="nav-badge num">${badgeVal}</span>` : ''}
               </button>
             `;
@@ -210,7 +237,7 @@ function renderAppShell() {
         <div class="sidebar-footer">
           <div class="db-status" title="${state.schemaMissing ? 'Run SQL Schema' : state.lastError ? 'Disconnected' : 'Connected'}">
             <span class="status-dot ${state.lastError ? 'error' : ''}" aria-label="${state.lastError ? 'Disconnected' : 'Connected'}"></span>
-            <span style="font-size: 11px; opacity: 0.85;">${escapeHtml(biz.name)} Ledger</span>
+            <span>${escapeHtml(biz.name)} Ledger</span>
           </div>
         </div>
       </aside>
@@ -218,21 +245,20 @@ function renderAppShell() {
       <div class="main-wrap">
         <header class="topbar">
           <div class="topbar-left">
-            <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Open Menu">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <line x1="3" y1="12" x2="21" y2="12" />
-                <line x1="3" y1="18" x2="21" y2="18" />
-              </svg>
-            </button>
             <div class="topbar-titles">
               <h1 class="page-title">${escapeHtml(pageMeta.title)}</h1>
               <p class="page-subtitle">${escapeHtml(pageMeta.subtitle)}</p>
             </div>
           </div>
           <div class="topbar-actions">
-            <button class="btn btn-outline btn-sm" id="btn-refresh-data">
-              ${state.loading ? 'Refreshing...' : 'Refresh'}
+            <button class="topbar-brand-pill" id="btn-mobile-switch" title="Switch Business">
+              <span class="status-dot ${state.lastError ? 'error' : ''}"></span>
+              <span>${escapeHtml(biz.badge)}</span>
+              ${icons.repeat(13)}
+            </button>
+            <button class="btn btn-soft btn-sm" id="btn-refresh-data" aria-label="Refresh">
+              ${icons.refresh(15)}
+              <span>${state.loading ? 'Syncing' : 'Refresh'}</span>
             </button>
           </div>
         </header>
@@ -245,10 +271,10 @@ function renderAppShell() {
               <div>
                 <h3>Supabase Tables Not Found Yet</h3>
                 <p>
-                  Run <code>supabase/schema.sql</code> in your Supabase Dashboard &rarr; <strong>SQL Editor</strong> once, then click <strong>Refresh</strong>.
+                  Run <code>supabase/schema.sql</code> in your Supabase Dashboard SQL Editor once, then tap Refresh.
                 </p>
               </div>
-              <a class="btn btn-primary btn-sm" href="./supabase/schema.sql" target="_blank" rel="noopener">View schema.sql</a>
+              <a class="btn btn-accent btn-sm" href="./supabase/schema.sql" target="_blank" rel="noopener">View schema.sql</a>
             </div>
           `
               : ''
@@ -256,48 +282,40 @@ function renderAppShell() {
           <div id="page-content"></div>
         </main>
       </div>
+
+      <nav class="bottom-tabbar" aria-label="Primary Navigation">
+        ${NAV_ITEMS.map((item) => {
+          const showDot = item.id === 'dashboard' && pendingCount > 0;
+          return `
+            <button class="tabbar-item ${state.activePage === item.id ? 'active' : ''}" data-nav="${item.id}">
+              ${item.icon(20)}
+              <span>${item.label}</span>
+              ${showDot ? `<span class="tabbar-dot num">${pendingCount}</span>` : ''}
+            </button>
+          `;
+        }).join('')}
+      </nav>
     </div>
   `;
 
-  document.body.style.overflow = state.mobileNavOpen ? 'hidden' : '';
-
-  document.getElementById('btn-switch-business').addEventListener('click', () => {
-    setMobileNav(false);
-    switchToSelector();
-  });
+  document.getElementById('btn-switch-business').addEventListener('click', switchToSelector);
+  document.getElementById('btn-mobile-switch').addEventListener('click', switchToSelector);
   document.getElementById('btn-refresh-data').addEventListener('click', reloadData);
-  document.getElementById('btn-mobile-menu').addEventListener('click', () => {
-    setMobileNav(!state.mobileNavOpen);
-  });
-  document.getElementById('btn-close-sidebar').addEventListener('click', () => {
-    setMobileNav(false);
-  });
-  document.getElementById('sidebar-backdrop').addEventListener('click', () => {
-    setMobileNav(false);
-  });
 
   root.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.activePage = btn.dataset.nav;
-      setMobileNav(false);
       renderAppShell();
+      window.scrollTo({ top: 0, behavior: 'instant' });
     });
   });
 
   renderActivePage();
 }
 
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.mobileNavOpen) {
-    setMobileNav(false);
-  }
-});
-
 function renderActivePage() {
   if (state.loading && state.data.bills.length === 0 && !state.schemaMissing) {
-    document.getElementById('page-content').innerHTML = `
-      <div class="card"><div class="card-body" style="text-align: center; padding: 48px; color: var(--text-muted);">Loading ${escapeHtml(BUSINESSES[state.businessId].name)} ledger...</div></div>
-    `;
+    document.getElementById('page-content').innerHTML = renderSkeletonPage();
     return;
   }
 
@@ -320,6 +338,12 @@ function renderActivePage() {
       break;
   }
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeModal();
+  }
+});
 
 // Boot
 if (state.businessId && BUSINESSES[state.businessId]) {

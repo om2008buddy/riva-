@@ -21,6 +21,38 @@ export function isSchemaMissingError(err) {
   );
 }
 
+export async function fetchLandingStats() {
+  const [dealersRes, stockRes, billsRes] = await Promise.all([
+    supabase.from('dealers').select('business_id'),
+    supabase.from('stock_items').select('business_id'),
+    supabase.from('bills').select('business_id, pending_amount'),
+  ]);
+
+  if (dealersRes.error || stockRes.error || billsRes.error) {
+    return null;
+  }
+
+  const init = () => ({ dealers: 0, stock: 0, pendingAmount: 0, pendingBills: 0 });
+  const summary = { riva_fashion: init(), shreenath_fancy_les: init() };
+
+  for (const d of dealersRes.data || []) {
+    if (summary[d.business_id]) summary[d.business_id].dealers += 1;
+  }
+  for (const s of stockRes.data || []) {
+    if (summary[s.business_id]) summary[s.business_id].stock += 1;
+  }
+  for (const b of billsRes.data || []) {
+    const target = summary[b.business_id];
+    if (!target) continue;
+    const pending = Number(b.pending_amount || 0);
+    if (pending > 0) {
+      target.pendingBills += 1;
+      target.pendingAmount += pending;
+    }
+  }
+  return summary;
+}
+
 export async function fetchBusinessData(businessId) {
   const [dealersRes, stockRes, movementsRes, billsRes, batchesRes, itemsRes, paymentsRes] =
     await Promise.all([

@@ -1,9 +1,12 @@
+import { icons } from './icons.js';
+
 export function formatINR(value) {
   const num = Number(value || 0);
+  const hasDecimals = Math.abs(num % 1) > 0.001;
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    minimumFractionDigits: 2,
+    minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: 2,
   }).format(num);
 }
@@ -49,11 +52,11 @@ export function showToast(message, type = 'info') {
   if (!root) return;
   const el = document.createElement('div');
   el.className = `toast ${type}`;
-  el.textContent = message;
+  el.innerHTML = `<span class="toast-dot"></span><span>${escapeHtml(message)}</span>`;
   root.appendChild(el);
   setTimeout(() => {
     el.remove();
-  }, 4200);
+  }, 4000);
 }
 
 export function openModal(html) {
@@ -86,4 +89,59 @@ export function closeModal() {
     delete document.body.dataset.scrollLockY;
     window.scrollTo(0, savedY);
   }
+}
+
+export function openConfirmSheet({ title, message, confirmLabel = 'Delete', onConfirm }) {
+  openModal(`
+    <div class="modal" style="max-width: 440px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3>${escapeHtml(title)}</h3>
+        <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin: 0; color: var(--text-secondary); font-size: 14px;">${escapeHtml(message)}</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-soft" data-close-modal>Cancel</button>
+        <button type="button" class="btn btn-accent" id="confirm-sheet-ok">${escapeHtml(confirmLabel)}</button>
+      </div>
+    </div>
+  `);
+
+  document.getElementById('confirm-sheet-ok').addEventListener('click', async () => {
+    const btn = document.getElementById('confirm-sheet-ok');
+    btn.disabled = true;
+    await onConfirm();
+  });
+}
+
+export function initSegmentedControls(rootEl = document) {
+  rootEl.querySelectorAll('.segmented').forEach((seg) => {
+    const thumb = seg.querySelector('.segmented-thumb');
+    const active = seg.querySelector('.segmented-btn.active');
+    if (!thumb || !active) return;
+
+    const positionThumb = (el, immediate = false) => {
+      if (immediate) thumb.style.transition = 'none';
+      thumb.style.width = `${el.offsetWidth}px`;
+      thumb.style.transform = `translateX(${el.offsetLeft}px)`;
+      if (immediate) {
+        thumb.getBoundingClientRect();
+        thumb.style.transition = '';
+      }
+    };
+
+    positionThumb(active, true);
+  });
+}
+
+export function animateSegmentedControl(segEl, targetBtn) {
+  if (!segEl || !targetBtn) return;
+  const thumb = segEl.querySelector('.segmented-thumb');
+  if (!thumb) return;
+  segEl.querySelectorAll('.segmented-btn').forEach((b) => b.classList.remove('active'));
+  targetBtn.classList.add('active');
+  thumb.style.width = `${targetBtn.offsetWidth}px`;
+  thumb.style.transform = `translateX(${targetBtn.offsetLeft}px)`;
 }
