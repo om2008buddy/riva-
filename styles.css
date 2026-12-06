@@ -216,6 +216,14 @@ body {
   border-right: 1px solid #1e3b33;
 }
 
+.sidebar-backdrop {
+  display: none;
+}
+
+.sidebar-mobile-bar {
+  display: none;
+}
+
 .brand-panel {
   display: flex;
   align-items: center;
@@ -385,6 +393,11 @@ body {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  transition: filter 0.2s ease;
+}
+
+.topbar-titles {
+  min-width: 0;
 }
 
 .topbar {
@@ -1090,20 +1103,92 @@ tbody tr:hover {
     grid-template-columns: 1fr;
   }
 
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 33, 28, 0.45);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+    z-index: 85;
+  }
+
+  .sidebar-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .app-shell.nav-open .main-wrap {
+    filter: blur(4px);
+    pointer-events: none;
+    user-select: none;
+  }
+
   .sidebar {
     position: fixed;
-    left: -280px;
+    left: 0;
     top: 0;
+    width: min(82vw, 290px);
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    padding: 16px 14px;
     z-index: 90;
-    transition: left 0.2s ease;
+    transform: translateX(-105%);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: var(--shadow-lg);
   }
 
   .sidebar.open {
-    left: 0;
+    transform: translateX(0);
+  }
+
+  .sidebar-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .sidebar-mobile-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-on-dark-muted);
+  }
+
+  .sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .sidebar-close-btn:active {
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .mobile-menu-btn {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    flex-shrink: 0;
   }
 
   .form-grid-2,
@@ -1114,11 +1199,128 @@ tbody tr:hover {
   }
 
   .topbar {
-    padding: 14px 16px;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .topbar-left {
+    min-width: 0;
+    flex: 1;
+    gap: 10px;
+  }
+
+  .page-title {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+
+  .page-subtitle {
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .content-body {
-    padding: 16px;
+    padding: 14px 12px 36px;
+  }
+
+  .tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .kpi-card {
+    padding: 12px 13px;
+    gap: 4px;
+  }
+
+  .kpi-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .kpi-label {
+    font-size: 11.5px;
+  }
+
+  .kpi-value {
+    font-size: clamp(16px, 4.4vw, 20px);
+    word-break: break-word;
+  }
+
+  .kpi-sub {
+    font-size: 11px;
+    gap: 6px;
+  }
+
+  .toolbar {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
+  .card-header {
+    padding: 13px 14px;
+  }
+
+  .card-body {
+    padding: 14px;
+  }
+
+  th,
+  td {
+    padding: 10px 10px;
+    font-size: 12.5px;
+  }
+
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
+  }
+
+  .modal {
+    max-height: 94dvh;
+    border-radius: 14px;
+  }
+
+  .modal-header,
+  .modal-footer {
+    padding: 12px 16px;
+  }
+
+  .modal-body {
+    padding: 14px 16px;
+  }
+
+  .toast-root {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .toast {
+    max-width: 100%;
   }
 }
 

@@ -138,9 +138,21 @@ function renderLanding() {
   });
 }
 
+function setMobileNav(open) {
+  state.mobileNavOpen = Boolean(open);
+  const shell = document.getElementById('app-shell');
+  const sidebar = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (shell) shell.classList.toggle('nav-open', state.mobileNavOpen);
+  if (sidebar) sidebar.classList.toggle('open', state.mobileNavOpen);
+  if (backdrop) backdrop.classList.toggle('open', state.mobileNavOpen);
+  document.body.style.overflow = state.mobileNavOpen ? 'hidden' : '';
+}
+
 function renderAppShell() {
   const biz = BUSINESSES[state.businessId];
   if (!biz) {
+    document.body.style.overflow = '';
     renderLanding();
     return;
   }
@@ -150,8 +162,18 @@ function renderAppShell() {
 
   const root = document.getElementById('app');
   root.innerHTML = `
-    <div class="app-shell">
+    <div class="app-shell ${state.mobileNavOpen ? 'nav-open' : ''}" id="app-shell">
+      <div class="sidebar-backdrop ${state.mobileNavOpen ? 'open' : ''}" id="sidebar-backdrop" aria-hidden="true"></div>
+
       <aside class="sidebar ${state.mobileNavOpen ? 'open' : ''}" id="sidebar">
+        <div class="sidebar-mobile-bar">
+          <span class="sidebar-mobile-title">Navigation</span>
+          <button class="sidebar-close-btn" id="btn-close-sidebar" aria-label="Close Menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            <span>Close</span>
+          </button>
+        </div>
+
         <div class="brand-panel">
           <div class="brand-logo-sm">${biz.logoSvg}</div>
           <div class="brand-meta">
@@ -196,8 +218,14 @@ function renderAppShell() {
       <div class="main-wrap">
         <header class="topbar">
           <div class="topbar-left">
-            <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Toggle Menu">&#9776;</button>
-            <div>
+            <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Open Menu">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div class="topbar-titles">
               <h1 class="page-title">${escapeHtml(pageMeta.title)}</h1>
               <p class="page-subtitle">${escapeHtml(pageMeta.subtitle)}</p>
             </div>
@@ -231,23 +259,39 @@ function renderAppShell() {
     </div>
   `;
 
-  document.getElementById('btn-switch-business').addEventListener('click', switchToSelector);
+  document.body.style.overflow = state.mobileNavOpen ? 'hidden' : '';
+
+  document.getElementById('btn-switch-business').addEventListener('click', () => {
+    setMobileNav(false);
+    switchToSelector();
+  });
   document.getElementById('btn-refresh-data').addEventListener('click', reloadData);
   document.getElementById('btn-mobile-menu').addEventListener('click', () => {
-    state.mobileNavOpen = !state.mobileNavOpen;
-    document.getElementById('sidebar').classList.toggle('open', state.mobileNavOpen);
+    setMobileNav(!state.mobileNavOpen);
+  });
+  document.getElementById('btn-close-sidebar').addEventListener('click', () => {
+    setMobileNav(false);
+  });
+  document.getElementById('sidebar-backdrop').addEventListener('click', () => {
+    setMobileNav(false);
   });
 
   root.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.activePage = btn.dataset.nav;
-      state.mobileNavOpen = false;
+      setMobileNav(false);
       renderAppShell();
     });
   });
 
   renderActivePage();
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.mobileNavOpen) {
+    setMobileNav(false);
+  }
+});
 
 function renderActivePage() {
   if (state.loading && state.data.bills.length === 0 && !state.schemaMissing) {
