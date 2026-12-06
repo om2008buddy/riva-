@@ -8,9 +8,19 @@ import { renderBillingView } from './views/billing.js';
 import { closeModal, escapeHtml, formatINR, showToast } from './utils.js';
 
 const STORAGE_KEY = 'riva_active_business_id';
+const THEME_KEY = 'riva_theme';
+
+function getInitialTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === 'light' || saved === 'dark') return saved;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
 
 const state = {
   businessId: localStorage.getItem(STORAGE_KEY) || null,
+  theme: getInitialTheme(),
   activePage: 'dashboard',
   loading: false,
   schemaMissing: false,
@@ -110,6 +120,31 @@ async function loadLandingStats() {
   }
 }
 
+function applyTheme(theme) {
+  state.theme = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', state.theme);
+  localStorage.setItem(THEME_KEY, state.theme);
+}
+
+function toggleTheme() {
+  applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  if (state.businessId && BUSINESSES[state.businessId]) {
+    renderAppShell();
+  } else {
+    renderLanding(false);
+  }
+}
+
+function renderThemeToggleHtml() {
+  const isDark = state.theme === 'dark';
+  return `
+    <button class="theme-toggle-btn" id="btn-theme-toggle" title="Switch to ${isDark ? 'light' : 'dark'} theme" aria-label="Toggle theme">
+      ${isDark ? icons.sun(15) : icons.moon(15)}
+      <span class="theme-label">${isDark ? 'Light' : 'Dark'}</span>
+    </button>
+  `;
+}
+
 function renderLanding(triggerFetch = true) {
   document.body.classList.remove('modal-open');
   document.documentElement.classList.remove('modal-open');
@@ -149,6 +184,7 @@ function renderLanding(triggerFetch = true) {
 
   root.innerHTML = `
     <main class="landing-screen">
+      <div class="landing-theme-toggle">${renderThemeToggleHtml()}</div>
       <div class="landing-header">
         <h1 class="landing-title">Select your business</h1>
         <p class="landing-subtitle">
@@ -159,6 +195,7 @@ function renderLanding(triggerFetch = true) {
     </main>
   `;
 
+  document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
   root.querySelectorAll('[data-select-business]').forEach((btn) => {
     btn.addEventListener('click', () => selectBusiness(btn.dataset.selectBusiness));
   });
@@ -260,6 +297,7 @@ function renderAppShell() {
                 <span>${escapeHtml(biz.badge)}</span>
                 ${icons.repeat(13)}
               </button>
+              ${renderThemeToggleHtml()}
               <button class="btn btn-soft btn-sm" id="btn-refresh-data" aria-label="Refresh">
                 ${icons.refresh(15)}
                 <span>${state.loading ? 'Syncing' : 'Refresh'}</span>
@@ -305,6 +343,7 @@ function renderAppShell() {
 
   document.getElementById('btn-switch-business').addEventListener('click', switchToSelector);
   document.getElementById('btn-mobile-switch').addEventListener('click', switchToSelector);
+  document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
   document.getElementById('btn-refresh-data').addEventListener('click', reloadData);
 
   root.querySelectorAll('[data-nav]').forEach((btn) => {
@@ -351,6 +390,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 // Boot
+applyTheme(state.theme);
 if (state.businessId && BUSINESSES[state.businessId]) {
   reloadData();
 } else {

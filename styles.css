@@ -63,49 +63,47 @@
   --dur: 300ms;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-canvas: #000000;
-    --bg-card: #1c1c1e;
-    --bg-nested: #2c2c2e;
-    --bg-fill: rgba(118, 118, 128, 0.22);
-    --bg-fill-hover: rgba(118, 118, 128, 0.3);
-    --bg-sidebar: rgba(28, 28, 30, 0.74);
-    --bg-sidebar-active: #2c2c2e;
-    --bg-topbar: rgba(0, 0, 0, 0.72);
-    --bg-tabbar: rgba(28, 28, 30, 0.84);
-    --bg-row-hover: rgba(255, 255, 255, 0.03);
-    --bg-segment: rgba(118, 118, 128, 0.24);
-    --bg-segment-thumb: #3a3a3c;
-    --bg-backdrop: rgba(0, 0, 0, 0.58);
+:root[data-theme="dark"] {
+  --bg-canvas: #000000;
+  --bg-card: #1c1c1e;
+  --bg-nested: #2c2c2e;
+  --bg-fill: rgba(118, 118, 128, 0.22);
+  --bg-fill-hover: rgba(118, 118, 128, 0.3);
+  --bg-sidebar: rgba(28, 28, 30, 0.74);
+  --bg-sidebar-active: #2c2c2e;
+  --bg-topbar: rgba(0, 0, 0, 0.72);
+  --bg-tabbar: rgba(28, 28, 30, 0.84);
+  --bg-row-hover: rgba(255, 255, 255, 0.03);
+  --bg-segment: rgba(118, 118, 128, 0.24);
+  --bg-segment-thumb: #3a3a3c;
+  --bg-backdrop: rgba(0, 0, 0, 0.58);
 
-    --text-primary: #f5f5f7;
-    --text-secondary: #98989d;
-    --text-tertiary: #636366;
+  --text-primary: #f5f5f7;
+  --text-secondary: #98989d;
+  --text-tertiary: #636366;
 
-    --separator-color: rgba(255, 255, 255, 0.09);
-    --hairline: 0.5px solid rgba(255, 255, 255, 0.09);
+  --separator-color: rgba(255, 255, 255, 0.09);
+  --hairline: 0.5px solid rgba(255, 255, 255, 0.09);
 
-    --success: #46b874;
-    --success-soft: rgba(70, 184, 116, 0.15);
+  --success: #46b874;
+  --success-soft: rgba(70, 184, 116, 0.15);
 
-    --pending-pay: #ea7847;
-    --pending-pay-soft: rgba(234, 120, 71, 0.16);
+  --pending-pay: #ea7847;
+  --pending-pay-soft: rgba(234, 120, 71, 0.16);
 
-    --pending-collect: #f59e0b;
-    --pending-collect-soft: rgba(245, 158, 11, 0.16);
+  --pending-collect: #f59e0b;
+  --pending-collect-soft: rgba(245, 158, 11, 0.16);
 
-    --cobalt: #60a5fa;
-    --cobalt-soft: rgba(96, 165, 250, 0.16);
+  --cobalt: #60a5fa;
+  --cobalt-soft: rgba(96, 165, 250, 0.16);
 
-    --umber: #e5a94c;
-    --umber-soft: rgba(229, 169, 76, 0.16);
+  --umber: #e5a94c;
+  --umber-soft: rgba(229, 169, 76, 0.16);
 
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
-    --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.55), 0 18px 40px rgba(0, 0, 0, 0.7), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
-    --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.4);
-    --shadow-sheet: 0 -4px 32px rgba(0, 0, 0, 0.55);
-  }
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.55), 0 18px 40px rgba(0, 0, 0, 0.7), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-sheet: 0 -4px 32px rgba(0, 0, 0, 0.55);
 }
 
 *,
@@ -192,12 +190,43 @@ body {
     var(--bg-canvas);
 }
 
-@media (prefers-color-scheme: dark) {
-  .landing-screen {
-    background:
-      radial-gradient(ellipse 80% 60% at 50% 0%, rgba(255, 255, 255, 0.04), transparent 70%),
-      var(--bg-canvas);
-  }
+:root[data-theme="dark"] .landing-screen {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(255, 255, 255, 0.04), transparent 70%),
+    var(--bg-canvas);
+}
+
+.landing-theme-toggle {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  right: 20px;
+  z-index: 30;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: none;
+  background: var(--bg-fill);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), transform 150ms var(--ease);
+}
+
+.theme-toggle-btn:hover {
+  background: var(--bg-fill-hover);
+}
+
+.theme-toggle-btn:active {
+  transform: scale(0.97);
 }
 
 .landing-header {
@@ -1653,6 +1682,15 @@ body.modal-open {
 }
 
 @media (max-width: 600px) {
+  .theme-label {
+    display: none;
+  }
+
+  .theme-toggle-btn {
+    width: 36px;
+    padding: 0;
+  }
+
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
