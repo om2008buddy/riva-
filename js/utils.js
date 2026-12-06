@@ -59,6 +59,8 @@ export function showToast(message, type = 'info') {
 export function openModal(html) {
   const root = document.getElementById('modal-root');
   root.innerHTML = `<div class="modal-backdrop" id="active-modal-backdrop">${html}</div>`;
+  document.documentElement.classList.add('modal-open');
+  document.body.classList.add('modal-open');
   const backdrop = document.getElementById('active-modal-backdrop');
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) closeModal();
@@ -71,4 +73,6 @@ export function openModal(html) {
 export function closeModal() {
   const root = document.getElementById('modal-root');
   if (root) root.innerHTML = '';
+  document.documentElement.classList.remove('modal-open');
+  document.body.classList.remove('modal-open');
 }

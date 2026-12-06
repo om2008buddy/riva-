@@ -836,16 +836,25 @@ tbody tr:hover {
 }
 
 /* ==================== Modals ==================== */
+html.modal-open,
+body.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(15, 33, 28, 0.56);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   z-index: 100;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .modal {
@@ -854,10 +863,19 @@ tbody tr:hover {
   width: 100%;
   max-width: 680px;
   max-height: 92vh;
+  max-height: 92dvh;
   display: flex;
   flex-direction: column;
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.modal > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -873,6 +891,7 @@ tbody tr:hover {
   justify-content: space-between;
   gap: 12px;
   background: #faf9f6;
+  flex-shrink: 0;
 }
 
 .modal-header h3 {
@@ -899,7 +918,11 @@ tbody tr:hover {
 
 .modal-body {
   padding: 20px 22px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -913,6 +936,7 @@ tbody tr:hover {
   justify-content: flex-end;
   gap: 10px;
   background: #faf9f6;
+  flex-shrink: 0;
 }
 
 .form-grid-2 {
@@ -1311,6 +1335,10 @@ tbody tr:hover {
 
   .modal-body {
     padding: 14px 16px;
+  }
+
+  .line-items-table {
+    min-width: 540px;
   }
 
   .toast-root {
