@@ -19,11 +19,20 @@ export function renderBillingView({ state, flowType, reloadData }) {
   const activeTypeFilter = state[filterKey] || 'all';
   const searchQuery = (state[searchKey] || '').trim().toLowerCase();
 
+  const modesByBill = {};
+  for (const p of state.data.payments || []) {
+    if (!modesByBill[p.bill_id]) modesByBill[p.bill_id] = [];
+    if (p.payment_mode && !modesByBill[p.bill_id].includes(p.payment_mode)) {
+      modesByBill[p.bill_id].push(p.payment_mode);
+    }
+  }
+
   const allFlowBills = state.data.bills.filter((b) => b.flow_type === flowType);
   const filteredBills = allFlowBills.filter((b) => {
     if (activeTypeFilter !== 'all' && b.bill_type !== activeTypeFilter) return false;
     if (!searchQuery) return true;
-    return [b.bill_no, b.party_name, b.party_firm, b.party_gst, b.party_phone]
+    const modesText = (modesByBill[b.id] || []).join(' ');
+    return [b.bill_no, b.party_name, b.party_firm, b.party_gst, b.party_phone, modesText]
       .join(' ')
       .toLowerCase()
       .includes(searchQuery);
@@ -68,7 +77,14 @@ export function renderBillingView({ state, flowType, reloadData }) {
                 </div>
               </td>
               <td class="text-right num" style="font-weight: 500;">${formatINRHtml(b.amount)}</td>
-              <td class="text-right num" style="color: var(--text-secondary);">${formatINRHtml(b.paid_amount)}</td>
+              <td class="text-right num">
+                <div style="color: var(--text-secondary);">${formatINRHtml(b.paid_amount)}</div>
+                ${
+                  (modesByBill[b.id] || []).length
+                    ? `<div style="font-size: 11px; color: var(--text-tertiary);">${escapeHtml(modesByBill[b.id].join(', '))}</div>`
+                    : ''
+                }
+              </td>
               <td class="text-right num" style="color: ${pending > 0 ? (isBuying ? 'var(--pending-pay)' : 'var(--pending-collect)') : 'var(--text-secondary)'}; font-weight: 600;">
                 ${formatINRHtml(pending)}
               </td>

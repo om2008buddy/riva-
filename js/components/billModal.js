@@ -1,4 +1,4 @@
-import { BUSINESSES } from '../config.js';
+import { BUSINESSES, PAYMENT_MODES } from '../config.js';
 import { icons } from '../icons.js';
 import { createSplitBill, recordBillPayment } from '../supabase.js';
 import { openDealerFormModal } from '../views/dealers.js';
@@ -13,6 +13,13 @@ import {
   closeModal,
   showToast,
 } from '../utils.js';
+
+function renderPaymentModeOptions(selected = 'Cash') {
+  return PAYMENT_MODES.map(
+    (mode) =>
+      `<option value="${escapeHtml(mode)}" ${selected === mode ? 'selected' : ''}>${escapeHtml(mode)}</option>`
+  ).join('');
+}
 
 export function openCreateBillModal({ state, flowType, reloadData }) {
   const isBuying = flowType === 'buying';
@@ -31,7 +38,8 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
   let gstAmount = '';
   let kachuPaid = '';
   let gstPaid = '';
-  let paymentMode = 'Cash';
+  let kachuPaymentMode = 'Cash';
+  let gstPaymentMode = 'Cash';
   let notes = '';
 
   function toNum(v) {
@@ -249,22 +257,28 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
                 </span>
               </div>
 
-              <div class="form-grid-3">
+              <div class="form-grid-2">
                 <div class="field">
                   <label>${isBuying ? 'Paid Now — Kachu (₹)' : 'Collected Now — Kachu (₹)'}</label>
                   <input class="input num" type="number" step="0.01" min="0" max="${kachuNum}" id="paid-kachu-input" placeholder="0" value="${escapeHtml(kachuPaid)}" />
                 </div>
                 <div class="field">
+                  <label>Kachu Payment Mode</label>
+                  <select class="select" id="kachu-payment-mode-select">
+                    ${renderPaymentModeOptions(kachuPaymentMode)}
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field">
                   <label>${isBuying ? 'Paid Now — GST (₹)' : 'Collected Now — GST (₹)'}</label>
                   <input class="input num" type="number" step="0.01" min="0" max="${gstNum}" id="paid-gst-input" placeholder="0" value="${escapeHtml(gstPaid)}" />
                 </div>
                 <div class="field">
-                  <label>Payment Mode</label>
-                  <select class="select" id="payment-mode-select">
-                    <option value="Cash" ${paymentMode === 'Cash' ? 'selected' : ''}>Cash</option>
-                    <option value="UPI" ${paymentMode === 'UPI' ? 'selected' : ''}>UPI</option>
-                    <option value="Bank / NEFT" ${paymentMode === 'Bank / NEFT' ? 'selected' : ''}>Bank / NEFT</option>
-                    <option value="Cheque" ${paymentMode === 'Cheque' ? 'selected' : ''}>Cheque</option>
+                  <label>GST Payment Mode</label>
+                  <select class="select" id="gst-payment-mode-select">
+                    ${renderPaymentModeOptions(gstPaymentMode)}
                   </select>
                 </div>
               </div>
@@ -453,8 +467,12 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
       refreshTotalsInDOM();
     });
 
-    document.getElementById('payment-mode-select').addEventListener('change', (e) => {
-      paymentMode = e.target.value;
+    document.getElementById('kachu-payment-mode-select').addEventListener('change', (e) => {
+      kachuPaymentMode = e.target.value;
+    });
+
+    document.getElementById('gst-payment-mode-select').addEventListener('change', (e) => {
+      gstPaymentMode = e.target.value;
     });
 
     document.getElementById('bill-notes-input').addEventListener('input', (e) => {
@@ -496,6 +514,10 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
       btn.textContent = 'Creating...';
 
       try {
+        const separateModes =
+          kachuPaidNum > 0 && gstPaidNum > 0 && kachuPaymentMode !== gstPaymentMode;
+        const singleMode = kachuPaidNum > 0 ? kachuPaymentMode : gstPaymentMode;
+
         const result = await createSplitBill(state.businessId, {
           flow_type: flowType,
           dealer_id: selectedDealerId || null,
@@ -512,11 +534,27 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
           })),
           kachu_amount: kachuNum,
           gst_amount: gstNum,
-          kachu_paid: kachuPaidNum,
-          gst_paid: gstPaidNum,
-          payment_mode: paymentMode,
+          kachu_paid: separateModes ? 0 : kachuPaidNum,
+          gst_paid: separateModes ? 0 : gstPaidNum,
+          payment_mode: singleMode,
           notes,
         });
+
+        if (separateModes && Array.isArray(result?.bills)) {
+          for (const created of result.bills) {
+            const amt = created.bill_type === 'kachu' ? kachuPaidNum : gstPaidNum;
+            const mode = created.bill_type === 'kachu' ? kachuPaymentMode : gstPaymentMode;
+            if (amt > 0) {
+              await recordBillPayment({
+                bill_id: created.id,
+                amount: amt,
+                payment_date: billDate,
+                payment_mode: mode,
+                note: 'Initial payment at bill creation',
+              });
+            }
+          }
+        }
 
         const count = result?.bills?.length || 1;
         closeModal();
@@ -571,10 +609,7 @@ export function openPaymentModal({ bill, reloadData }) {
             <div class="field">
               <label>Payment Mode</label>
               <select class="select" name="payment_mode">
-                <option value="Cash">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="Bank / NEFT">Bank / NEFT</option>
-                <option value="Cheque">Cheque</option>
+                ${renderPaymentModeOptions('Cash')}
               </select>
             </div>
             <div class="field">
