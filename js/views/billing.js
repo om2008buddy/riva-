@@ -8,7 +8,7 @@ import {
   animateSegmentedControl,
   escapeHtml,
   formatDate,
-  formatINR,
+  formatINRHtml,
   initSegmentedControls,
 } from '../utils.js';
 
@@ -67,10 +67,10 @@ export function renderBillingView({ state, flowType, reloadData }) {
                   ${escapeHtml([b.party_firm, b.party_gst || b.party_phone].filter(Boolean).join(' • '))}
                 </div>
               </td>
-              <td class="text-right num" style="font-weight: 600;">${formatINR(b.amount)}</td>
-              <td class="text-right num" style="color: var(--emerald); font-weight: 500;">${formatINR(b.paid_amount)}</td>
-              <td class="text-right num" style="color: ${pending > 0 ? 'var(--terracotta)' : 'var(--text-secondary)'}; font-weight: 600;">
-                ${formatINR(pending)}
+              <td class="text-right num" style="font-weight: 500;">${formatINRHtml(b.amount)}</td>
+              <td class="text-right num" style="color: var(--text-secondary);">${formatINRHtml(b.paid_amount)}</td>
+              <td class="text-right num" style="color: ${pending > 0 ? (isBuying ? 'var(--pending-pay)' : 'var(--pending-collect)') : 'var(--text-secondary)'}; font-weight: 600;">
+                ${formatINRHtml(pending)}
               </td>
               <td>${statusBadge}</td>
               <td class="text-right">
@@ -106,32 +106,27 @@ export function renderBillingView({ state, flowType, reloadData }) {
 
   const container = document.getElementById('page-content');
   container.innerHTML = `
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Total ${isBuying ? 'Buying' : 'Selling'}</div>
-        <div class="kpi-value num">${formatINR(sumAll)}</div>
-        <div class="kpi-sub">
-          <span>Kachu: ${formatINR(sumKachu)}</span>
-          <span>GST: ${formatINR(sumGst)}</span>
+    <section class="group-card" style="margin-bottom: 24px;">
+      <div class="group-card-head">
+        <h2 class="group-card-title">${isBuying ? 'Buying summary' : 'Selling summary'}</h2>
+        <span class="group-card-meta">${allFlowBills.length} bill${allFlowBills.length === 1 ? '' : 's'} (Kachu ${allFlowBills.filter((b) => b.bill_type === 'kachu').length} · GST ${allFlowBills.filter((b) => b.bill_type === 'gst').length})</span>
+      </div>
+      <div class="metrics-row">
+        <div class="metric-cell">
+          <span class="metric-label">Billed</span>
+          <div class="metric-val">${formatINRHtml(sumAll)}</div>
+          <span class="metric-sub">Kachu ${formatINRHtml(sumKachu)} · GST ${formatINRHtml(sumGst)}</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">${isBuying ? 'Paid' : 'Collected'}</span>
+          <div class="metric-val">${formatINRHtml(sumPaid)}</div>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">${isBuying ? 'Pending to pay' : 'Pending to collect'}</span>
+          <div class="metric-val ${sumPending > 0 ? (isBuying ? 'pay-pending' : 'collect-pending') : ''}">${formatINRHtml(sumPending)}</div>
         </div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">${isBuying ? 'Total Paid' : 'Total Collected'}</div>
-        <div class="kpi-value emerald num">${formatINR(sumPaid)}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">${isBuying ? 'Pending to Pay' : 'Pending to Collect'}</div>
-        <div class="kpi-value crimson num">${formatINR(sumPending)}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Total Bills</div>
-        <div class="kpi-value num">${allFlowBills.length}</div>
-        <div class="kpi-sub">
-          <span>Kachu: ${allFlowBills.filter((b) => b.bill_type === 'kachu').length}</span>
-          <span>GST: ${allFlowBills.filter((b) => b.bill_type === 'gst').length}</span>
-        </div>
-      </div>
-    </div>
+    </section>
 
     <div class="toolbar">
       <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 100%;">
@@ -161,25 +156,25 @@ export function renderBillingView({ state, flowType, reloadData }) {
 
       <button class="btn btn-accent" id="btn-create-bill">
         ${icons.plus(16)}
-        <span>Create ${isBuying ? 'Buying' : 'Selling'} Bill</span>
+        <span>Create ${isBuying ? 'buying' : 'selling'} bill</span>
       </button>
     </div>
 
     <div class="card">
       <div class="card-header">
         <h3 class="card-title">
-          ${isBuying ? 'Buying Bills' : 'Selling Bills'} (${filteredBills.length})
+          ${isBuying ? 'Buying bills' : 'Selling bills'} (${filteredBills.length})
         </h3>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Bill No.</th>
+              <th>Bill no.</th>
               <th>Type</th>
               <th>Date</th>
-              <th>${isBuying ? 'Dealer &amp; Firm' : 'Customer / Dealer'}</th>
-              <th class="text-right">Individual Amount</th>
+              <th>${isBuying ? 'Dealer &amp; firm' : 'Customer / dealer'}</th>
+              <th class="text-right">Individual amount</th>
               <th class="text-right">${isBuying ? 'Paid' : 'Collected'}</th>
               <th class="text-right">Pending</th>
               <th>Status</th>

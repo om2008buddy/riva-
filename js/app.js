@@ -130,7 +130,7 @@ function renderLanding(triggerFetch = true) {
               <span class="business-stat-val">${st ? st.dealers : '—'}</span>
             </div>
             <div class="business-stat">
-              <span class="business-stat-label">Stock</span>
+              <span class="business-stat-label">Stock items</span>
               <span class="business-stat-val">${st ? st.stock : '—'}</span>
             </div>
             <div class="business-stat">
@@ -138,9 +138,9 @@ function renderLanding(triggerFetch = true) {
               <span class="business-stat-val">${st ? formatINR(st.pendingAmount) : '—'}</span>
             </div>
           </div>
-          <span class="business-cta">
-            Open Workspace
-            ${icons.arrowRight(16)}
+          <span class="business-open-pill">
+            <span>Open</span>
+            ${icons.arrowRight(15)}
           </span>
         </button>
       `;
@@ -150,10 +150,9 @@ function renderLanding(triggerFetch = true) {
   root.innerHTML = `
     <main class="landing-screen">
       <div class="landing-header">
-        <div class="landing-eyebrow">Billing &amp; Inventory Suite</div>
-        <h1 class="landing-title">Select Your Business</h1>
+        <h1 class="landing-title">Select your business</h1>
         <p class="landing-subtitle">
-          Choose a workspace to manage dealers, stock, and Kachu / GST split billing with isolated ledgers.
+          Choose a workspace to manage dealers, stock, and Kachu / GST split billing.
         </p>
       </div>
       <section class="business-grid">${cards}</section>
@@ -171,17 +170,21 @@ function renderLanding(triggerFetch = true) {
 
 function renderSkeletonPage() {
   return `
-    <div class="kpi-grid">
-      <div class="kpi-card"><div class="skeleton" style="height: 14px; width: 48%;"></div><div class="skeleton" style="height: 36px; width: 72%; margin-top: 8px;"></div></div>
-      <div class="kpi-card"><div class="skeleton" style="height: 14px; width: 52%;"></div><div class="skeleton" style="height: 36px; width: 64%; margin-top: 8px;"></div></div>
-      <div class="kpi-card"><div class="skeleton" style="height: 14px; width: 44%;"></div><div class="skeleton" style="height: 36px; width: 68%; margin-top: 8px;"></div></div>
-    </div>
-    <div class="card">
-      <div class="card-header"><div class="skeleton" style="height: 20px; width: 180px;"></div></div>
-      <div class="card-body" style="display: flex; flex-direction: column; gap: 16px;">
-        <div class="skeleton" style="height: 44px; width: 100%;"></div>
-        <div class="skeleton" style="height: 44px; width: 100%;"></div>
-        <div class="skeleton" style="height: 44px; width: 100%;"></div>
+    <div class="dashboard-stack">
+      <div class="group-card">
+        <div class="skeleton" style="height: 18px; width: 120px; margin-bottom: 20px;"></div>
+        <div class="metrics-row">
+          <div class="metric-cell"><div class="skeleton" style="height: 14px; width: 45%;"></div><div class="skeleton" style="height: 32px; width: 70%; margin-top: 8px;"></div></div>
+          <div class="metric-cell"><div class="skeleton" style="height: 14px; width: 45%;"></div><div class="skeleton" style="height: 32px; width: 70%; margin-top: 8px;"></div></div>
+          <div class="metric-cell"><div class="skeleton" style="height: 14px; width: 45%;"></div><div class="skeleton" style="height: 32px; width: 70%; margin-top: 8px;"></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="skeleton" style="height: 18px; width: 160px;"></div></div>
+        <div class="card-body" style="display: flex; flex-direction: column; gap: 16px;">
+          <div class="skeleton" style="height: 44px; width: 100%;"></div>
+          <div class="skeleton" style="height: 44px; width: 100%;"></div>
+        </div>
       </div>
     </div>
   `;
@@ -201,23 +204,23 @@ function renderAppShell() {
   root.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar" id="sidebar">
-        <div class="brand-panel">
-          <div class="brand-logo-sm">${biz.logoSvg}</div>
+        <div class="brand-header">
+          <div class="brand-logo-plain">${biz.logoSvg}</div>
           <div class="brand-meta">
             <div class="brand-name">${escapeHtml(biz.name)}</div>
-            <div class="brand-tag">${escapeHtml(biz.badge)} Workspace</div>
+            <div class="brand-tag">${escapeHtml(biz.badge)} workspace</div>
           </div>
         </div>
 
         <button class="switch-btn" id="btn-switch-business">
-          <span>Switch Business</span>
+          <span>Switch business</span>
           ${icons.repeat(15)}
         </button>
 
         <div class="nav-section-label">Menu</div>
         <nav class="nav-list">
           ${NAV_ITEMS.map((item) => {
-            const badgeVal =
+            const countVal =
               item.id === 'dashboard' && pendingCount > 0
                 ? pendingCount
                 : item.id === 'dealers'
@@ -227,8 +230,8 @@ function renderAppShell() {
                 : null;
             return `
               <button class="nav-item ${state.activePage === item.id ? 'active' : ''}" data-nav="${item.id}">
-                <span class="nav-item-left">${item.icon(18)}<span>${item.label}</span></span>
-                ${badgeVal !== null ? `<span class="nav-badge num">${badgeVal}</span>` : ''}
+                <span class="nav-item-left">${item.icon(20)}<span>${item.label}</span></span>
+                ${countVal !== null ? `<span class="nav-count">${countVal}</span>` : ''}
               </button>
             `;
           }).join('')}
@@ -237,29 +240,31 @@ function renderAppShell() {
         <div class="sidebar-footer">
           <div class="db-status" title="${state.schemaMissing ? 'Run SQL Schema' : state.lastError ? 'Disconnected' : 'Connected'}">
             <span class="status-dot ${state.lastError ? 'error' : ''}" aria-label="${state.lastError ? 'Disconnected' : 'Connected'}"></span>
-            <span>${escapeHtml(biz.name)} Ledger</span>
+            <span>${escapeHtml(biz.name)}</span>
           </div>
         </div>
       </aside>
 
       <div class="main-wrap">
         <header class="topbar">
-          <div class="topbar-left">
-            <div class="topbar-titles">
-              <h1 class="page-title">${escapeHtml(pageMeta.title)}</h1>
-              <p class="page-subtitle">${escapeHtml(pageMeta.subtitle)}</p>
+          <div class="topbar-inner">
+            <div class="topbar-left">
+              <div class="topbar-titles">
+                <h1 class="page-title">${escapeHtml(pageMeta.title)}</h1>
+                <p class="page-subtitle">${escapeHtml(pageMeta.subtitle)}</p>
+              </div>
             </div>
-          </div>
-          <div class="topbar-actions">
-            <button class="topbar-brand-pill" id="btn-mobile-switch" title="Switch Business">
-              <span class="status-dot ${state.lastError ? 'error' : ''}"></span>
-              <span>${escapeHtml(biz.badge)}</span>
-              ${icons.repeat(13)}
-            </button>
-            <button class="btn btn-soft btn-sm" id="btn-refresh-data" aria-label="Refresh">
-              ${icons.refresh(15)}
-              <span>${state.loading ? 'Syncing' : 'Refresh'}</span>
-            </button>
+            <div class="topbar-actions">
+              <button class="topbar-brand-pill" id="btn-mobile-switch" title="Switch Business">
+                <span class="status-dot ${state.lastError ? 'error' : ''}"></span>
+                <span>${escapeHtml(biz.badge)}</span>
+                ${icons.repeat(13)}
+              </button>
+              <button class="btn btn-soft btn-sm" id="btn-refresh-data" aria-label="Refresh">
+                ${icons.refresh(15)}
+                <span>${state.loading ? 'Syncing' : 'Refresh'}</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -269,9 +274,9 @@ function renderAppShell() {
               ? `
             <div class="setup-alert">
               <div>
-                <h3>Supabase Tables Not Found Yet</h3>
+                <h3>Supabase tables not found yet</h3>
                 <p>
-                  Run <code>supabase/schema.sql</code> in your Supabase Dashboard SQL Editor once, then tap Refresh.
+                  Run <code>supabase/schema.sql</code> in your Supabase SQL Editor once, then tap Refresh.
                 </p>
               </div>
               <a class="btn btn-accent btn-sm" href="./supabase/schema.sql" target="_blank" rel="noopener">View schema.sql</a>

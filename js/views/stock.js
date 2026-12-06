@@ -1,6 +1,6 @@
 import { icons } from '../icons.js';
 import { adjustStockManual } from '../supabase.js';
-import { escapeHtml, formatDate, formatINR, formatQty, openModal, closeModal, showToast } from '../utils.js';
+import { escapeHtml, formatDate, formatINRHtml, formatQty, openModal, closeModal, showToast } from '../utils.js';
 
 export function renderStockView({ state, reloadData }) {
   const query = (state.stockSearch || '').trim().toLowerCase();
@@ -20,16 +20,16 @@ export function renderStockView({ state, reloadData }) {
         .map((s) => {
           const qty = Number(s.quantity || 0);
           const value = qty * Number(s.last_buy_price || 0);
-          const qtyColor = qty <= 0 ? 'var(--terracotta)' : qty <= 5 ? 'var(--umber)' : 'var(--emerald)';
+          const qtyColor = qty <= 0 ? 'var(--pending-pay)' : qty <= 5 ? 'var(--umber)' : 'var(--success)';
           return `
             <tr>
-              <td style="font-weight: 600;">${escapeHtml(s.item_name)}</td>
+              <td style="font-weight: 500;">${escapeHtml(s.item_name)}</td>
               <td class="text-right num" style="font-weight: 600; color: ${qtyColor};">
                 ${formatQty(qty)} ${escapeHtml(s.unit || 'pcs')}
               </td>
-              <td class="text-right num">${formatINR(s.last_buy_price)}</td>
-              <td class="text-right num">${formatINR(s.default_sell_price)}</td>
-              <td class="text-right num" style="font-weight: 600;">${formatINR(value)}</td>
+              <td class="text-right num">${formatINRHtml(s.last_buy_price)}</td>
+              <td class="text-right num">${formatINRHtml(s.default_sell_price)}</td>
+              <td class="text-right num" style="font-weight: 600;">${formatINRHtml(value)}</td>
               <td style="color: var(--text-secondary);">${formatDate(String(s.updated_at || '').slice(0, 10))}</td>
               <td class="text-right">
                 <button class="btn btn-soft btn-sm" data-adjust-item="${escapeHtml(s.item_name)}">
@@ -69,10 +69,10 @@ export function renderStockView({ state, reloadData }) {
               <td style="color: var(--text-secondary);">${formatDate(String(m.created_at || '').slice(0, 10))}</td>
               <td style="font-weight: 600;">${escapeHtml(m.item_name)}</td>
               <td>${srcLabel}</td>
-              <td class="text-right num" style="font-weight: 600; color: ${delta >= 0 ? 'var(--emerald)' : 'var(--terracotta)'};">
+              <td class="text-right num" style="font-weight: 600; color: ${delta >= 0 ? 'var(--success)' : 'var(--pending-pay)'};">
                 ${delta >= 0 ? '+' : ''}${formatQty(delta)}
               </td>
-              <td class="text-right num">${formatINR(m.unit_price)}</td>
+              <td class="text-right num">${formatINRHtml(m.unit_price)}</td>
               <td style="color: var(--text-secondary);">${escapeHtml(m.note || '—')}</td>
             </tr>
           `;
@@ -90,24 +90,30 @@ export function renderStockView({ state, reloadData }) {
 
   const container = document.getElementById('page-content');
   container.innerHTML = `
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Stock Items</div>
-        <div class="kpi-value num">${state.data.stock.length}</div>
+    <section class="group-card" style="margin-bottom: 24px;">
+      <div class="group-card-head">
+        <h2 class="group-card-title">Inventory summary</h2>
+        <span class="group-card-meta">${state.data.stock.length} items</span>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Units Available</div>
-        <div class="kpi-value num">${formatQty(totalUnits)}</div>
+      <div class="metrics-row cols-4">
+        <div class="metric-cell">
+          <span class="metric-label">Stock items</span>
+          <div class="metric-val">${state.data.stock.length}</div>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Units available</span>
+          <div class="metric-val">${formatQty(totalUnits)}</div>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Stock valuation</span>
+          <div class="metric-val">${formatINRHtml(totalValue)}</div>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Low stock (&le; 5)</span>
+          <div class="metric-val ${lowStockCount > 0 ? 'pay-pending' : ''}">${lowStockCount}</div>
+        </div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Stock Valuation</div>
-        <div class="kpi-value emerald num">${formatINR(totalValue)}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Low Stock (&le; 5)</div>
-        <div class="kpi-value crimson num">${lowStockCount}</div>
-      </div>
-    </div>
+    </section>
 
     <div class="toolbar">
       <div class="search-wrap">
@@ -120,23 +126,23 @@ export function renderStockView({ state, reloadData }) {
           value="${escapeHtml(state.stockSearch || '')}"
         />
       </div>
-      <button class="btn btn-accent" id="btn-add-stock">${icons.plus(16)}<span>Add Stock Manually</span></button>
+      <button class="btn btn-accent" id="btn-add-stock">${icons.plus(16)}<span>Add stock manually</span></button>
     </div>
 
     <div class="card" style="margin-bottom: 24px;">
       <div class="card-header">
-        <h3 class="card-title">Current Inventory (${items.length})</h3>
+        <h3 class="card-title">Current inventory (${items.length})</h3>
         <span style="font-size: 13px; color: var(--text-secondary);">Auto-updates on Buying (+) and Selling (-) bills</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Item Name</th>
-              <th class="text-right">Available Qty</th>
-              <th class="text-right">Last Buy Price</th>
-              <th class="text-right">Last Sell Price</th>
-              <th class="text-right">Stock Value</th>
+              <th>Item name</th>
+              <th class="text-right">Available qty</th>
+              <th class="text-right">Last buy price</th>
+              <th class="text-right">Last sell price</th>
+              <th class="text-right">Stock value</th>
               <th>Updated</th>
               <th class="text-right">Action</th>
             </tr>
@@ -148,17 +154,17 @@ export function renderStockView({ state, reloadData }) {
 
     <div class="card">
       <div class="card-header">
-        <h3 class="card-title">Recent Stock Movements</h3>
+        <h3 class="card-title">Recent stock movements</h3>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Date</th>
-              <th>Item Name</th>
+              <th>Item name</th>
               <th>Source</th>
-              <th class="text-right">Qty Change</th>
-              <th class="text-right">Unit Price</th>
+              <th class="text-right">Qty change</th>
+              <th class="text-right">Unit price</th>
               <th>Note</th>
             </tr>
           </thead>

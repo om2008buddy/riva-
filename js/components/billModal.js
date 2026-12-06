@@ -165,13 +165,13 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
                                 matchedStock
                                   ? `<div style="font-size: 11px; color: ${
                                       !isBuying && matchedStock.quantity < row.quantity
-                                        ? 'var(--crimson)'
-                                        : 'var(--emerald)'
+                                        ? 'var(--pending-pay)'
+                                        : 'var(--success)'
                                     }; margin-top: 2px;">In stock: ${formatQty(matchedStock.quantity)} ${escapeHtml(
                                       matchedStock.unit
                                     )}</div>`
                                   : !isBuying && row.item_name.trim()
-                                  ? `<div style="font-size: 11px; color: var(--crimson); margin-top: 2px;">Not found in stock</div>`
+                                  ? `<div style="font-size: 11px; color: var(--pending-pay); margin-top: 2px;">Not found in stock</div>`
                                   : ''
                               }
                             </td>
@@ -232,10 +232,10 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
                 </div>
               </div>
 
-              <div id="split-balance-bar" style="font-size: 13px; padding: 10px 14px; border-radius: var(--r-control); background: var(--bg-card); border: var(--hairline); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                <span>Entered Split: <strong class="num">${formatINR(splitSum)}</strong> / <strong class="num">${formatINR(grandTotal)}</strong></span>
+              <div id="split-balance-bar" style="font-size: 13px; padding: 10px 14px; border-radius: var(--r-control); background: var(--bg-card); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>Entered split: <strong class="num">${formatINR(splitSum)}</strong> / <strong class="num">${formatINR(grandTotal)}</strong></span>
                 <span class="num" style="font-weight: 600; color: ${
-                  grandTotal > 0 && Math.abs(diff) <= 0.05 ? 'var(--emerald)' : 'var(--terracotta)'
+                  grandTotal > 0 && Math.abs(diff) <= 0.05 ? 'var(--success)' : 'var(--pending-pay)'
                 };">
                   ${
                     grandTotal <= 0
@@ -271,10 +271,10 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
 
               <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: var(--hairline); font-size: 13px; flex-wrap: wrap; gap: 10px;">
                 <span>
-                  ${isBuying ? 'Paid Now' : 'Collected Now'}: <strong class="num" style="color: var(--emerald);" id="paid-now-summary">${formatINR(totalPaidNow)}</strong>
+                  ${isBuying ? 'Paid now' : 'Collected now'}: <strong class="num" style="color: var(--success);" id="paid-now-summary">${formatINR(totalPaidNow)}</strong>
                 </span>
                 <span>
-                  ${isBuying ? 'Pending to Pay' : 'Pending to Collect'}: <strong class="num" style="color: var(--terracotta);" id="pending-now-summary">${formatINR(totalPendingNow)}</strong>
+                  ${isBuying ? 'Pending to pay' : 'Pending to collect'}: <strong class="num" style="color: var(--pending-pay);" id="pending-now-summary">${formatINR(totalPendingNow)}</strong>
                 </span>
               </div>
             </div>
@@ -329,10 +329,10 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
           ? `Remaining: ${formatINR(diff)}`
           : `Exceeds total by ${formatINR(Math.abs(diff))}`;
       const statusColor =
-        grandTotal > 0 && Math.abs(diff) <= 0.05 ? 'var(--emerald)' : 'var(--terracotta)';
+        grandTotal > 0 && Math.abs(diff) <= 0.05 ? 'var(--success)' : 'var(--pending-pay)';
       barEl.innerHTML = `
-        <span>Entered Split: <strong class="num">${formatINR(splitSum)}</strong> / <strong class="num">${formatINR(grandTotal)}</strong></span>
-        <span class="num" style="font-weight: 700; color: ${statusColor};">${statusText}</span>
+        <span>Entered split: <strong class="num">${formatINR(splitSum)}</strong> / <strong class="num">${formatINR(grandTotal)}</strong></span>
+        <span class="num" style="font-weight: 600; color: ${statusColor};">${statusText}</span>
       `;
     }
 
@@ -553,7 +553,7 @@ export function openPaymentModal({ bill, reloadData }) {
             <div><span>Party:</span> <strong>${escapeHtml(bill.party_name)}</strong></div>
             <div><span>Bill Type:</span> <strong>${bill.bill_type === 'gst' ? 'GST Bill' : 'Kachu / Paka Bill'}</strong></div>
             <div><span>Bill Amount:</span> <strong class="num">${formatINR(bill.amount)}</strong></div>
-            <div><span>Pending:</span> <strong class="num" style="color: var(--terracotta);">${formatINR(pending)}</strong></div>
+            <div><span>Pending:</span> <strong class="num" style="color: var(--pending-pay);">${formatINR(pending)}</strong></div>
           </div>
 
           <div class="form-grid-2">
@@ -644,18 +644,18 @@ export function openViewBillModal({ state, bill }) {
               </div>
             </div>
             <div class="invoice-meta">
-              <div style="font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase;">
-                ${bill.flow_type === 'buying' ? 'Purchase' : 'Sales'} · ${isGst ? 'GST Bill' : 'Kachu / Paka Bill'}
+              <div style="font-weight: 600; font-size: 13px; color: #1d1d1f;">
+                ${bill.flow_type === 'buying' ? 'Purchase' : 'Sales'} · ${isGst ? 'GST bill' : 'Kachu / Paka bill'}
               </div>
-              <div style="margin-top: 4px;">Bill No: <strong>${escapeHtml(bill.bill_no)}</strong></div>
+              <div style="margin-top: 4px;">Bill no: <strong>${escapeHtml(bill.bill_no)}</strong></div>
               <div>Date: <strong>${formatDate(bill.bill_date)}</strong></div>
             </div>
           </div>
 
           <div class="invoice-party">
             <div>
-              <div style="font-size: 11px; text-transform: uppercase; color: #6e6e73; font-weight: 600; margin-bottom: 4px;">
-                ${bill.flow_type === 'buying' ? 'Dealer Details' : 'Party Details'}
+              <div style="font-size: 12px; color: #6e6e73; font-weight: 500; margin-bottom: 4px;">
+                ${bill.flow_type === 'buying' ? 'Dealer details' : 'Party details'}
               </div>
               <div style="font-weight: 600; font-size: 14px;">${escapeHtml(bill.party_name)}</div>
               ${bill.party_firm ? `<div>Firm: ${escapeHtml(bill.party_firm)}</div>` : ''}
@@ -664,20 +664,20 @@ export function openViewBillModal({ state, bill }) {
               ${bill.party_address ? `<div>Address: ${escapeHtml(bill.party_address)}</div>` : ''}
             </div>
             <div>
-              <div style="font-size: 11px; text-transform: uppercase; color: #6e6e73; font-weight: 600; margin-bottom: 4px;">
-                Split Summary
+              <div style="font-size: 12px; color: #6e6e73; font-weight: 500; margin-bottom: 4px;">
+                Split summary
               </div>
               ${
                 batch
                   ? `
-                <div>Combined Order Total: <strong class="num">${formatINR(batch.total_amount)}</strong></div>
-                <div>Kachu Portion: <strong class="num">${formatINR(batch.kachu_amount)}</strong></div>
-                <div>GST Portion: <strong class="num">${formatINR(batch.gst_amount)}</strong></div>
+                <div>Combined order total: <strong class="num">${formatINR(batch.total_amount)}</strong></div>
+                <div>Kachu portion: <strong class="num">${formatINR(batch.kachu_amount)}</strong></div>
+                <div>GST portion: <strong class="num">${formatINR(batch.gst_amount)}</strong></div>
               `
                   : ''
               }
               <div style="margin-top: 4px;">
-                Status: <strong>${escapeHtml(bill.status.toUpperCase())}</strong>
+                Status: <strong>${escapeHtml(bill.status.charAt(0).toUpperCase() + bill.status.slice(1))}</strong>
               </div>
             </div>
           </div>
@@ -687,10 +687,10 @@ export function openViewBillModal({ state, bill }) {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Item Name</th>
+                  <th>Item name</th>
                   <th class="text-right">Qty</th>
-                  <th class="text-right">Price / Piece</th>
-                  <th class="text-right">Order Line Total</th>
+                  <th class="text-right">Price / piece</th>
+                  <th class="text-right">Order line total</th>
                 </tr>
               </thead>
               <tbody>
@@ -718,12 +718,12 @@ export function openViewBillModal({ state, bill }) {
                 <strong class="num">${formatINR(bill.amount)}</strong>
               </div>
               <div class="invoice-totals-row">
-                <span>${bill.flow_type === 'buying' ? 'Paid Amount' : 'Collected Amount'}</span>
-                <strong class="num" style="color: #059669;">${formatINR(bill.paid_amount)}</strong>
+                <span>${bill.flow_type === 'buying' ? 'Paid amount' : 'Collected amount'}</span>
+                <strong class="num" style="color: #2e9e5b;">${formatINR(bill.paid_amount)}</strong>
               </div>
               <div class="invoice-totals-row grand">
-                <span>Pending Amount</span>
-                <span class="num" style="color: ${Number(bill.pending_amount) > 0 ? '#c2410c' : '#059669'};">
+                <span>Pending amount</span>
+                <span class="num" style="color: ${Number(bill.pending_amount) > 0 ? '#c2410c' : '#2e9e5b'};">
                   ${formatINR(bill.pending_amount)}
                 </span>
               </div>
@@ -734,7 +734,7 @@ export function openViewBillModal({ state, bill }) {
             payments.length
               ? `
             <div style="margin-top: 20px;">
-              <div style="font-size: 12px; font-weight: 600; color: #6e6e73; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.04em;">Payment History</div>
+              <div style="font-size: 13px; font-weight: 500; color: #6e6e73; margin-bottom: 8px;">Payment history</div>
               <table>
                 <thead>
                   <tr>

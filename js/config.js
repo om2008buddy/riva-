@@ -9,10 +9,10 @@ export const BUSINESSES = {
     tagline: 'Apparel & Couture Billing Ledger',
     badge: 'RF',
     logoSvg: `
-      <svg viewBox="0 0 48 48" width="34" height="34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="3" y="3" width="42" height="42" rx="10" stroke="currentColor" stroke-width="2.2"/>
-        <path d="M14 34V14H24.5C28.8 14 31.5 16.4 31.5 20.1C31.5 23.1 29.6 25.2 26.5 25.9L32.5 34H26.9L21.5 26.4H18.6V34H14ZM18.6 22.5H24C25.9 22.5 27 21.6 27 20.1C27 18.6 25.9 17.8 24 17.8H18.6V22.5Z" fill="currentColor"/>
-        <circle cx="34.5" cy="14.5" r="2.5" fill="currentColor"/>
+      <svg viewBox="0 0 48 48" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="4" y="4" width="40" height="40" rx="11" stroke="currentColor" stroke-width="2"/>
+        <path d="M14.5 33.5V14.5H24.2C28.4 14.5 31 16.8 31 20.3C31 23.2 29.1 25.2 26.2 25.8L32 33.5H26.9L21.7 26.2H18.7V33.5H14.5ZM18.7 22.6H23.8C25.6 22.6 26.7 21.7 26.7 20.3C26.7 18.8 25.6 18 23.8 18H18.7V22.6Z" fill="currentColor"/>
+        <circle cx="34.5" cy="14.5" r="2.2" fill="currentColor"/>
       </svg>
     `,
   },
@@ -22,10 +22,10 @@ export const BUSINESSES = {
     tagline: 'Lace, Borders & Trims Ledger',
     badge: 'SF',
     logoSvg: `
-      <svg viewBox="0 0 48 48" width="34" height="34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M24 4L29 10.5L37 9L38 17L44 22L40 29L42 37L34 39L30 45L24 41L18 45L14 39L6 37L8 29L4 22L10 17L11 9L19 10.5L24 4Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
-        <circle cx="24" cy="24" r="9.5" stroke="currentColor" stroke-width="2"/>
-        <path d="M24 17.5C26.4 20.2 27.6 22.4 27.6 24.4C27.6 26.5 26 28.2 24 28.2C22 28.2 20.4 26.5 20.4 24.4C20.4 22.4 21.6 20.2 24 17.5Z" fill="currentColor"/>
+      <svg viewBox="0 0 48 48" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M24 5L28.8 11.2L36.5 9.8L37.5 17.5L43.2 22.2L39.4 29L41.2 36.5L33.6 38.4L29.8 44L24 40.2L18.2 44L14.4 38.4L6.8 36.5L8.6 29L4.8 22.2L10.5 17.5L11.5 9.8L19.2 11.2L24 5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="24" cy="24" r="9" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M24 18C26.2 20.5 27.3 22.5 27.3 24.3C27.3 26.2 25.8 27.8 24 27.8C22.2 27.8 20.7 26.2 20.7 24.3C20.7 22.5 21.8 20.5 24 18Z" fill="currentColor"/>
       </svg>
     `,
   },

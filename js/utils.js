@@ -11,6 +11,21 @@ export function formatINR(value) {
   }).format(num);
 }
 
+export function formatINRHtml(value) {
+  const num = Number(value || 0);
+  const sign = num < 0 ? '-' : '';
+  const abs = Math.abs(num);
+  const hasDecimals = Math.abs(abs % 1) > 0.001;
+  const formatted = new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(abs);
+  const [intPart, decPart] = formatted.split('.');
+  return `${sign}<span class="curr-sym">₹</span>${intPart}${
+    decPart ? `<span class="curr-dec">.${decPart}</span>` : ''
+  }`;
+}
+
 export function formatQty(value) {
   const num = Number(value || 0);
   return Number.isInteger(num) ? String(num) : num.toFixed(2);

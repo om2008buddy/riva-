@@ -4,10 +4,28 @@ import {
   animateSegmentedControl,
   escapeHtml,
   formatDate,
-  formatINR,
+  formatINRHtml,
   formatQty,
   initSegmentedControls,
 } from '../utils.js';
+
+function renderSplitBar(kachuVal, gstVal) {
+  const total = kachuVal + gstVal;
+  const kachuPct = total > 0 ? Math.round((kachuVal / total) * 100) : 50;
+  const gstPct = total > 0 ? 100 - kachuPct : 50;
+  return `
+    <div class="split-bar-wrap">
+      <div class="split-bar" aria-hidden="true">
+        <div class="split-bar-kachu" style="width: ${total > 0 ? kachuPct : 0}%;"></div>
+        <div class="split-bar-gst" style="width: ${total > 0 ? gstPct : 0}%;"></div>
+      </div>
+      <div class="split-bar-legend num">
+        <span>Kachu ${formatINRHtml(kachuVal)}</span>
+        <span>GST ${formatINRHtml(gstVal)}</span>
+      </div>
+    </div>
+  `;
+}
 
 export function renderDashboardView({ state, reloadData }) {
   const bills = state.data.bills;
@@ -44,7 +62,7 @@ export function renderDashboardView({ state, reloadData }) {
           const isGst = b.bill_type === 'gst';
           return `
             <tr>
-              <td style="font-weight: 600;">${escapeHtml(b.bill_no)}</td>
+              <td style="font-weight: 500;">${escapeHtml(b.bill_no)}</td>
               <td>
                 <span class="badge ${isBuying ? 'badge-buying' : 'badge-selling'}">
                   <span class="badge-dot"></span>
@@ -60,11 +78,13 @@ export function renderDashboardView({ state, reloadData }) {
               <td style="color: var(--text-secondary);">${formatDate(b.bill_date)}</td>
               <td>
                 <div style="font-weight: 500;">${escapeHtml(b.party_name)}</div>
-                <div style="font-size: 12px; color: var(--text-secondary);">${escapeHtml(b.party_firm || b.party_phone || '')}</div>
+                <div style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(b.party_firm || b.party_phone || '')}</div>
               </td>
-              <td class="text-right num" style="font-weight: 600;">${formatINR(b.amount)}</td>
-              <td class="text-right num" style="color: var(--emerald);">${formatINR(b.paid_amount)}</td>
-              <td class="text-right num" style="color: var(--terracotta); font-weight: 600;">${formatINR(b.pending_amount)}</td>
+              <td class="text-right num" style="font-weight: 500;">${formatINRHtml(b.amount)}</td>
+              <td class="text-right num" style="color: var(--text-secondary);">${formatINRHtml(b.paid_amount)}</td>
+              <td class="text-right num" style="color: ${isBuying ? 'var(--pending-pay)' : 'var(--pending-collect)'}; font-weight: 600;">
+                ${formatINRHtml(b.pending_amount)}
+              </td>
               <td class="text-right">
                 <div style="display: inline-flex; gap: 6px;">
                   <button class="btn btn-soft btn-sm" data-dash-view="${b.id}">
@@ -84,9 +104,9 @@ export function renderDashboardView({ state, reloadData }) {
       <tr>
         <td colspan="9">
           <div class="empty-state">
-            <div class="empty-state-icon">${icons.check(22)}</div>
+            <div class="empty-state-icon">${icons.check(20)}</div>
             <p>All bills are settled with zero pending balance.</p>
-            <button class="btn btn-accent btn-sm" id="empty-new-selling">${icons.plus(15)}<span>Create Selling Bill</span></button>
+            <button class="btn btn-accent btn-sm" id="empty-new-selling">${icons.plus(15)}<span>Create selling bill</span></button>
           </div>
         </td>
       </tr>
@@ -94,121 +114,129 @@ export function renderDashboardView({ state, reloadData }) {
 
   const container = document.getElementById('page-content');
   container.innerHTML = `
-    <div class="kpi-section-header">
-      <div class="kpi-section-title" style="margin: 0;">Buying Totals</div>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <button class="btn btn-soft btn-sm" id="dash-new-buying">${icons.plus(15)}<span>Buying Bill</span></button>
-        <button class="btn btn-accent btn-sm" id="dash-new-selling">${icons.plus(15)}<span>Selling Bill</span></button>
+    <div class="dashboard-stack">
+      <div class="dashboard-actions-row">
+        <button class="btn btn-soft" id="dash-new-buying">${icons.plus(16)}<span>Buying bill</span></button>
+        <button class="btn btn-soft" id="dash-new-selling">${icons.plus(16)}<span>Selling bill</span></button>
       </div>
-    </div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Total Buying Billed</div>
-        <div class="kpi-value num">${formatINR(buyTotal)}</div>
-        <div class="kpi-sub">
-          <span>Kachu: ${formatINR(buyKachu)}</span>
-          <span>GST: ${formatINR(buyGst)}</span>
+      <section class="group-card">
+        <div class="group-card-head">
+          <h2 class="group-card-title">Buying</h2>
+          <span class="group-card-meta">${buying.length} bill${buying.length === 1 ? '' : 's'}</span>
         </div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Total Buying Paid</div>
-        <div class="kpi-value emerald num">${formatINR(buyPaid)}</div>
-        <div class="kpi-sub"><span>${buying.length} buying bills</span></div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Pending to Pay</div>
-        <div class="kpi-value crimson num">${formatINR(buyPending)}</div>
-        <div class="kpi-sub"><span>${buying.filter((b) => Number(b.pending_amount) > 0).length} pending bills</span></div>
-      </div>
-    </div>
-
-    <div class="kpi-section-title">Selling Totals</div>
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Total Selling Billed</div>
-        <div class="kpi-value num">${formatINR(sellTotal)}</div>
-        <div class="kpi-sub">
-          <span>Kachu: ${formatINR(sellKachu)}</span>
-          <span>GST: ${formatINR(sellGst)}</span>
-        </div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Total Collected</div>
-        <div class="kpi-value emerald num">${formatINR(sellPaid)}</div>
-        <div class="kpi-sub"><span>${selling.length} selling bills</span></div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Pending to Collect</div>
-        <div class="kpi-value crimson num">${formatINR(sellPending)}</div>
-        <div class="kpi-sub"><span>${selling.filter((b) => Number(b.pending_amount) > 0).length} pending bills</span></div>
-      </div>
-    </div>
-
-    <div class="kpi-section-title">Inventory &amp; Overall</div>
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Dealers</div>
-        <div class="kpi-value num">${state.data.dealers.length}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Stock Items</div>
-        <div class="kpi-value num">${state.data.stock.length}</div>
-        <div class="kpi-sub"><span>${formatQty(totalUnits)} units total</span></div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Stock Valuation</div>
-        <div class="kpi-value emerald num">${formatINR(stockValue)}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Combined Billed</div>
-        <div class="kpi-value num">${formatINR(buyTotal + sellTotal)}</div>
-        <div class="kpi-sub">
-          <span>Paid: ${formatINR(buyPaid + sellPaid)}</span>
-          <span>Due: ${formatINR(buyPending + sellPending)}</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <h3 class="card-title">Pending Bills (${allPending.length})</h3>
-          <div style="font-size: 13px; color: var(--text-secondary);">
-            Remains listed until pending amount reaches ₹0
+        <div class="metrics-row">
+          <div class="metric-cell">
+            <span class="metric-label">Billed</span>
+            <div class="metric-val">${formatINRHtml(buyTotal)}</div>
+            ${renderSplitBar(buyKachu, buyGst)}
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Paid</span>
+            <div class="metric-val">${formatINRHtml(buyPaid)}</div>
+            <span class="metric-sub">Settled amount</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Pending to pay</span>
+            <div class="metric-val ${buyPending > 0 ? 'pay-pending' : ''}">${formatINRHtml(buyPending)}</div>
+            <span class="metric-sub">${buying.filter((b) => Number(b.pending_amount) > 0).length} pending bills</span>
           </div>
         </div>
-        <div class="segmented" id="dash-pending-seg">
-          <div class="segmented-thumb"></div>
-          <button class="segmented-btn ${pendingTab === 'all' ? 'active' : ''}" data-dash-tab="all">
-            All (${allPending.length})
-          </button>
-          <button class="segmented-btn ${pendingTab === 'buying' ? 'active' : ''}" data-dash-tab="buying">
-            To Pay (${allPending.filter((b) => b.flow_type === 'buying').length})
-          </button>
-          <button class="segmented-btn ${pendingTab === 'selling' ? 'active' : ''}" data-dash-tab="selling">
-            To Collect (${allPending.filter((b) => b.flow_type === 'selling').length})
-          </button>
+      </section>
+
+      <section class="group-card">
+        <div class="group-card-head">
+          <h2 class="group-card-title">Selling</h2>
+          <span class="group-card-meta">${selling.length} bill${selling.length === 1 ? '' : 's'}</span>
         </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Bill No.</th>
-              <th>Flow</th>
-              <th>Type</th>
-              <th>Date</th>
-              <th>Party / Dealer</th>
-              <th class="text-right">Bill Amount</th>
-              <th class="text-right">Paid</th>
-              <th class="text-right">Pending</th>
-              <th class="text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>${pendingRows}</tbody>
-        </table>
-      </div>
+        <div class="metrics-row">
+          <div class="metric-cell">
+            <span class="metric-label">Billed</span>
+            <div class="metric-val">${formatINRHtml(sellTotal)}</div>
+            ${renderSplitBar(sellKachu, sellGst)}
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Collected</span>
+            <div class="metric-val">${formatINRHtml(sellPaid)}</div>
+            <span class="metric-sub">Received amount</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Pending to collect</span>
+            <div class="metric-val ${sellPending > 0 ? 'collect-pending' : ''}">${formatINRHtml(sellPending)}</div>
+            <span class="metric-sub">${selling.filter((b) => Number(b.pending_amount) > 0).length} pending bills</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="group-card">
+        <div class="group-card-head">
+          <h2 class="group-card-title">Inventory</h2>
+          <span class="group-card-meta">Active workspace summary</span>
+        </div>
+        <div class="metrics-row cols-4">
+          <div class="metric-cell">
+            <span class="metric-label">Dealers</span>
+            <div class="metric-val">${state.data.dealers.length}</div>
+            <span class="metric-sub">Saved suppliers</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Stock items</span>
+            <div class="metric-val">${state.data.stock.length}</div>
+            <span class="metric-sub">${formatQty(totalUnits)} units total</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Stock value</span>
+            <div class="metric-val">${formatINRHtml(stockValue)}</div>
+            <span class="metric-sub">At last buy price</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Combined billed</span>
+            <div class="metric-val">${formatINRHtml(buyTotal + sellTotal)}</div>
+            <span class="metric-sub">Paid ${formatINRHtml(buyPaid + sellPaid)}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Pending bills (${allPending.length})</h3>
+            <div style="font-size: 13px; color: var(--text-secondary);">
+              Remains listed until pending balance reaches ₹0
+            </div>
+          </div>
+          <div class="segmented" id="dash-pending-seg">
+            <div class="segmented-thumb"></div>
+            <button class="segmented-btn ${pendingTab === 'all' ? 'active' : ''}" data-dash-tab="all">
+              All (${allPending.length})
+            </button>
+            <button class="segmented-btn ${pendingTab === 'buying' ? 'active' : ''}" data-dash-tab="buying">
+              To pay (${allPending.filter((b) => b.flow_type === 'buying').length})
+            </button>
+            <button class="segmented-btn ${pendingTab === 'selling' ? 'active' : ''}" data-dash-tab="selling">
+              To collect (${allPending.filter((b) => b.flow_type === 'selling').length})
+            </button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bill no.</th>
+                <th>Flow</th>
+                <th>Type</th>
+                <th>Date</th>
+                <th>Party / Dealer</th>
+                <th class="text-right">Bill amount</th>
+                <th class="text-right">Paid</th>
+                <th class="text-right">Pending</th>
+                <th class="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>${pendingRows}</tbody>
+          </table>
+        </div>
+      </section>
     </div>
   `;
 

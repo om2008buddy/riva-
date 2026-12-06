@@ -3,7 +3,7 @@ import { upsertDealer, deleteDealer } from '../supabase.js';
 import {
   closeModal,
   escapeHtml,
-  formatINR,
+  formatINRHtml,
   openConfirmSheet,
   openModal,
   showToast,
@@ -44,9 +44,9 @@ export function renderDealersView({ state, reloadData }) {
               <td><span style="font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px;">${escapeHtml(d.gst_number || '—')}</span></td>
               <td class="num">${escapeHtml(d.phone)}</td>
               <td style="max-width: 240px; color: var(--text-secondary);">${escapeHtml(d.address || '—')}</td>
-              <td class="text-right num">${formatINR(st.total)}</td>
-              <td class="text-right num" style="font-weight: 600; color: ${st.pending > 0 ? 'var(--terracotta)' : 'var(--emerald)'};">
-                ${formatINR(st.pending)}
+              <td class="text-right num">${formatINRHtml(st.total)}</td>
+              <td class="text-right num" style="font-weight: 600; color: ${st.pending > 0 ? 'var(--pending-pay)' : 'var(--text-secondary)'};">
+                ${formatINRHtml(st.pending)}
               </td>
               <td class="text-right">
                 <div style="display: inline-flex; gap: 6px;">
@@ -88,18 +88,18 @@ export function renderDealersView({ state, reloadData }) {
 
     <div class="card">
       <div class="card-header">
-        <h3 class="card-title">Dealers Directory (${dealers.length})</h3>
+        <h3 class="card-title">Dealers directory (${dealers.length})</h3>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Dealer Name</th>
-              <th>Firm Name</th>
-              <th>GST Number</th>
-              <th>Phone No.</th>
-              <th>Firm Address</th>
-              <th class="text-right">Total Billed</th>
+              <th>Dealer name</th>
+              <th>Firm name</th>
+              <th>GST number</th>
+              <th>Phone no.</th>
+              <th>Firm address</th>
+              <th class="text-right">Total billed</th>
               <th class="text-right">Pending</th>
               <th class="text-right">Actions</th>
             </tr>
