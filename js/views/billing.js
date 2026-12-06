@@ -5,7 +5,7 @@ import {
   openPaymentModal,
   openViewBillModal,
 } from '../components/billModal.js';
-import { buildBillingReport } from '../reportTemplates.js';
+import { buildBillInvoiceHtml, buildBillSharePayload, buildBillingReport } from '../reportTemplates.js';
 import {
   animateSegmentedControl,
   escapeHtml,
@@ -103,6 +103,8 @@ export function renderBillingView({ state, flowType, reloadData }) {
                     ${icons.eye(14)}
                     <span>View</span>
                   </button>
+                  <button class="btn btn-soft btn-sm" data-print-bill="${b.id}" title="Print ${isGst ? 'GST' : 'Kachu'} bill" aria-label="Print bill">${icons.printer(14)}</button>
+                  <button class="btn btn-soft btn-sm" data-share-bill="${b.id}" title="Share ${isGst ? 'GST' : 'Kachu'} PDF" aria-label="Share bill PDF">${icons.share(14)}</button>
                   ${
                     pending > 0
                       ? `<button class="btn btn-emerald btn-sm" data-pay-bill="${b.id}">${
@@ -266,6 +268,27 @@ export function renderBillingView({ state, flowType, reloadData }) {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.viewBill);
       if (bill) openViewBillModal({ state, bill, reloadData });
+    });
+  });
+
+  container.querySelectorAll('[data-print-bill]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.data.bills.find((b) => b.id === btn.dataset.printBill);
+      if (bill) printReport(buildBillInvoiceHtml({ state, bill }));
+    });
+  });
+
+  container.querySelectorAll('[data-share-bill]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.data.bills.find((b) => b.id === btn.dataset.shareBill);
+      if (bill) {
+        const payload = buildBillSharePayload({ state, bill });
+        sharePdf({
+          html: buildBillInvoiceHtml({ state, bill }),
+          filename: `${bill.bill_no}.pdf`,
+          ...payload,
+        });
+      }
     });
   });
 

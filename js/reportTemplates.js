@@ -6,8 +6,35 @@ import {
   formatMonthLabel,
   formatQty,
   matchesMonth,
+  round2,
   todayISO,
 } from './utils.js';
+
+function getIndividualBillItems(state, bill) {
+  const batch = state.data.batches.find((b) => b.id === bill.batch_id);
+  const rawItems = state.data.billItems.filter((it) => it.batch_id === bill.batch_id);
+  const batchTotal = Number(batch?.total_amount || bill.amount || 0);
+  const billAmt = Number(bill.amount || 0);
+  const ratio = batchTotal > 0 ? billAmt / batchTotal : 1;
+
+  let runningSum = 0;
+  return rawItems.map((it, idx) => {
+    const qty = Number(it.quantity || 0);
+    let lineTotal = round2(Number(it.line_total || 0) * ratio);
+    if (idx === rawItems.length - 1 && rawItems.length > 0) {
+      lineTotal = round2(Math.max(0, billAmt - runningSum));
+    } else {
+      runningSum = round2(runningSum + lineTotal);
+    }
+    const unitRate = qty > 0 ? round2(lineTotal / qty) : round2(Number(it.price_per_piece || 0) * ratio);
+    return {
+      item_name: it.item_name,
+      quantity: qty,
+      price_per_piece: unitRate,
+      line_total: lineTotal,
+    };
+  });
+}
 
 function slugName(str) {
   return String(str || 'report')
@@ -36,8 +63,7 @@ function letterheadHeader(biz, reportTitle, subtitleText) {
 
 export function buildBillInvoiceHtml({ state, bill }) {
   const biz = BUSINESSES[state.businessId];
-  const batch = state.data.batches.find((b) => b.id === bill.batch_id);
-  const items = state.data.billItems.filter((it) => it.batch_id === bill.batch_id);
+  const items = getIndividualBillItems(state, bill);
   const payments = state.data.payments.filter((p) => p.bill_id === bill.id);
   const isGst = bill.bill_type === 'gst';
 
@@ -67,26 +93,17 @@ export function buildBillInvoiceHtml({ state, bill }) {
           </div>
           <div style="font-weight: 600; font-size: 14px;">${escapeHtml(bill.party_name)}</div>
           ${bill.party_firm ? `<div>Firm: ${escapeHtml(bill.party_firm)}</div>` : ''}
-          ${bill.party_gst ? `<div>GSTIN: ${escapeHtml(bill.party_gst)}</div>` : ''}
+          ${isGst && bill.party_gst ? `<div>GSTIN: ${escapeHtml(bill.party_gst)}</div>` : ''}
           ${bill.party_phone ? `<div>Phone: ${escapeHtml(bill.party_phone)}</div>` : ''}
           ${bill.party_address ? `<div>Address: ${escapeHtml(bill.party_address)}</div>` : ''}
         </div>
         <div>
           <div style="font-size: 12px; color: #6e6e73; font-weight: 500; margin-bottom: 4px;">
-            Split summary
+            Bill details
           </div>
-          ${
-            batch
-              ? `
-            <div>Combined order total: <strong class="num">${formatINR(batch.total_amount)}</strong></div>
-            <div>Kachu portion: <strong class="num">${formatINR(batch.kachu_amount)}</strong></div>
-            <div>GST portion: <strong class="num">${formatINR(batch.gst_amount)}</strong></div>
-          `
-              : ''
-          }
-          <div style="margin-top: 4px;">
-            Status: <strong>${escapeHtml(bill.status.charAt(0).toUpperCase() + bill.status.slice(1))}</strong>
-          </div>
+          <div>Bill type: <strong>${isGst ? 'GST Bill' : 'Kachu / Paka Bill'}</strong></div>
+          <div>Bill no: <strong class="num">${escapeHtml(bill.bill_no)}</strong></div>
+          <div>Status: <strong>${escapeHtml(bill.status.charAt(0).toUpperCase() + bill.status.slice(1))}</strong></div>
         </div>
       </div>
 
@@ -97,8 +114,8 @@ export function buildBillInvoiceHtml({ state, bill }) {
               <th>#</th>
               <th>Item name</th>
               <th class="text-right">Qty</th>
-              <th class="text-right">Price / piece</th>
-              <th class="text-right">Order line total</th>
+              <th class="text-right">Rate</th>
+              <th class="text-right">Amount</th>
             </tr>
           </thead>
           <tbody>
@@ -122,7 +139,7 @@ export function buildBillInvoiceHtml({ state, bill }) {
       <div class="invoice-totals">
         <div class="invoice-totals-box">
           <div class="invoice-totals-row">
-            <span>This ${isGst ? 'GST' : 'Kachu'} bill amount</span>
+            <span>${isGst ? 'GST bill total' : 'Kachu bill total'}</span>
             <strong class="num">${formatINR(bill.amount)}</strong>
           </div>
           <div class="invoice-totals-row">
@@ -177,15 +194,16 @@ export function buildBillInvoiceHtml({ state, bill }) {
 
 export function buildBillSharePayload({ state, bill }) {
   const biz = BUSINESSES[state.businessId];
-  const items = state.data.billItems.filter((it) => it.batch_id === bill.batch_id);
-  const typeLabel = bill.bill_type === 'gst' ? 'GST Bill' : 'Kachu / Paka Bill';
+  const items = getIndividualBillItems(state, bill);
+  const isGst = bill.bill_type === 'gst';
+  const typeLabel = isGst ? 'GST Bill' : 'Kachu / Paka Bill';
   const flowLabel = bill.flow_type === 'buying' ? 'Purchase' : 'Sale';
 
   const lines = [
     `${biz.name} — ${flowLabel} (${typeLabel})`,
     `Bill No: ${bill.bill_no} | Date: ${formatDate(bill.bill_date)}`,
     `Party: ${bill.party_name}${bill.party_firm ? ` (${bill.party_firm})` : ''}`,
-    bill.party_gst ? `GSTIN: ${bill.party_gst}` : '',
+    isGst && bill.party_gst ? `GSTIN: ${bill.party_gst}` : '',
     '',
     'Items:',
     ...items.map(
@@ -193,7 +211,7 @@ export function buildBillSharePayload({ state, bill }) {
         `${i + 1}. ${it.item_name} — ${formatQty(it.quantity)} x ${formatINR(it.price_per_piece)} = ${formatINR(it.line_total)}`
     ),
     '',
-    `Bill Amount: ${formatINR(bill.amount)}`,
+    `${typeLabel} Amount: ${formatINR(bill.amount)}`,
     `${bill.flow_type === 'buying' ? 'Paid' : 'Collected'}: ${formatINR(bill.paid_amount)}`,
     `Pending: ${formatINR(bill.pending_amount)}`,
   ].filter((x) => x !== null && x !== undefined && x !== '');

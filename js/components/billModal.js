@@ -705,8 +705,8 @@ export function openCreatedBillsSheet({ state, createdBills, flowType, reloadDat
                 </div>
                 <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
                   <button type="button" class="btn btn-soft btn-sm" data-created-view="${b.id}">${icons.eye(14)}<span>View</span></button>
-                  <button type="button" class="btn btn-soft btn-sm" data-created-share="${b.id}">${icons.share(14)}<span>Share</span></button>
-                  <button type="button" class="btn btn-accent btn-sm" data-created-print="${b.id}">${icons.printer(14)}<span>Print</span></button>
+                  <button type="button" class="btn btn-soft btn-sm" data-created-share="${b.id}">${icons.share(14)}<span>Share ${isGst ? 'GST' : 'Kachu'}</span></button>
+                  <button type="button" class="btn btn-accent btn-sm" data-created-print="${b.id}">${icons.printer(14)}<span>Print ${isGst ? 'GST' : 'Kachu'}</span></button>
                 </div>
               </div>
             `;

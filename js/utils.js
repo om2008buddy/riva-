@@ -229,26 +229,46 @@ export async function sharePdf({ html, filename = 'document.pdf', title = 'Docum
   }
 
   const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+
+  const overlay = document.createElement('div');
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:300;overflow:hidden;pointer-events:auto;';
+
   const host = document.createElement('div');
-  host.style.position = 'fixed';
-  host.style.left = '-99999px';
-  host.style.top = '0';
-  host.style.width = '794px';
-  host.style.background = '#ffffff';
-  host.style.color = '#1d1d1f';
-  host.style.padding = '16px';
+  host.style.cssText =
+    'position:absolute;left:0;top:0;width:794px;min-height:1px;background:#ffffff;color:#1d1d1f;padding:24px;z-index:1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,system-ui,sans-serif;';
   host.innerHTML = html;
-  document.body.appendChild(host);
+
+  const cover = document.createElement('div');
+  cover.style.cssText =
+    'position:absolute;inset:0;z-index:2;background:rgba(0,0,0,0.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;';
+  cover.innerHTML =
+    '<div style="background:#ffffff;color:#1d1d1f;padding:12px 20px;border-radius:9999px;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.18);">Preparing PDF…</div>';
+
+  overlay.appendChild(host);
+  overlay.appendChild(cover);
+  document.body.appendChild(overlay);
+
+  // Wait two frames so layout, fonts, and inline SVGs paint completely
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  );
 
   try {
-    showToast('Preparing PDF...', 'info');
     const worker = window
       .html2pdf()
       .set({
         margin: [10, 10, 10, 10],
         filename: safeName,
         image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          scrollX: 0,
+          scrollY: 0,
+          windowWidth: 794,
+        },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
       })
@@ -270,7 +290,6 @@ export async function sharePdf({ html, filename = 'document.pdf', title = 'Docum
       }
     }
 
-    // Desktop fallback: download the actual PDF file directly
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -284,6 +303,6 @@ export async function sharePdf({ html, filename = 'document.pdf', title = 'Docum
     showToast(err?.message || 'Could not generate PDF, sharing text instead', 'error');
     await shareText({ title, text });
   } finally {
-    host.remove();
+    overlay.remove();
   }
 }
