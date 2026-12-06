@@ -186,11 +186,10 @@ function renderAppShell() {
         </nav>
 
         <div class="sidebar-footer">
-          <div class="db-status">
-            <span class="status-dot ${state.lastError ? 'error' : ''}"></span>
-            <span>${state.schemaMissing ? 'Run SQL Schema' : state.lastError ? 'Connection Error' : 'Supabase Connected'}</span>
+          <div class="db-status" title="${state.schemaMissing ? 'Run SQL Schema' : state.lastError ? 'Disconnected' : 'Connected'}">
+            <span class="status-dot ${state.lastError ? 'error' : ''}" aria-label="${state.lastError ? 'Disconnected' : 'Connected'}"></span>
+            <span style="font-size: 11px; opacity: 0.85;">${escapeHtml(biz.name)} Ledger</span>
           </div>
-          <div style="font-size: 11px; opacity: 0.8;">${escapeHtml(biz.name)} Ledger</div>
         </div>
       </aside>
 
