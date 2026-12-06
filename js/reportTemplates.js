@@ -1,5 +1,19 @@
 import { BUSINESSES } from './config.js';
-import { escapeHtml, formatDate, formatINR, formatQty, todayISO } from './utils.js';
+import {
+  escapeHtml,
+  formatDate,
+  formatINR,
+  formatMonthLabel,
+  formatQty,
+  matchesMonth,
+  todayISO,
+} from './utils.js';
+
+function slugName(str) {
+  return String(str || 'report')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
 
 function letterheadHeader(biz, reportTitle, subtitleText) {
   return `
@@ -192,7 +206,8 @@ export function buildBillSharePayload({ state, bill }) {
 
 export function buildDashboardReport({ state }) {
   const biz = BUSINESSES[state.businessId];
-  const bills = state.data.bills;
+  const monthLabel = formatMonthLabel(state.selectedMonth);
+  const bills = state.data.bills.filter((b) => matchesMonth(b.bill_date, state.selectedMonth));
   const buying = bills.filter((b) => b.flow_type === 'buying');
   const selling = bills.filter((b) => b.flow_type === 'selling');
   const sum = (arr, fn) => arr.reduce((a, x) => a + Number(fn(x) || 0), 0);
@@ -215,7 +230,7 @@ export function buildDashboardReport({ state }) {
 
   const html = `
     <div class="invoice-sheet">
-      ${letterheadHeader(biz, 'Dashboard Totals Summary', `${pendingBills.length} pending bills`)}
+      ${letterheadHeader(biz, `Dashboard Totals — ${monthLabel}`, `${pendingBills.length} pending bills`)}
 
       <div class="invoice-party" style="grid-template-columns: 1fr 1fr;">
         <div>
@@ -302,12 +317,14 @@ export function buildDashboardReport({ state }) {
 
   return {
     html,
-    share: { title: `${biz.name} — Dashboard Totals`, text: shareText },
+    filename: `${slugName(biz.name)}_Dashboard_${state.selectedMonth || 'all'}.pdf`,
+    share: { title: `${biz.name} — Dashboard Totals (${monthLabel})`, text: shareText },
   };
 }
 
 export function buildBillingReport({ state, flowType, filteredBills, activeTypeFilter }) {
   const biz = BUSINESSES[state.businessId];
+  const monthLabel = formatMonthLabel(state.selectedMonth);
   const isBuying = flowType === 'buying';
   const sum = (arr, fn) => arr.reduce((a, x) => a + Number(fn(x) || 0), 0);
 
@@ -323,7 +340,7 @@ export function buildBillingReport({ state, flowType, filteredBills, activeTypeF
       : activeTypeFilter === 'gst'
       ? 'GST Bills'
       : 'All Bills';
-  const title = `${isBuying ? 'Buying' : 'Selling'} Ledger — ${filterLabel}`;
+  const title = `${isBuying ? 'Buying' : 'Selling'} Ledger — ${filterLabel} (${monthLabel})`;
 
   const html = `
     <div class="invoice-sheet">
@@ -389,6 +406,7 @@ export function buildBillingReport({ state, flowType, filteredBills, activeTypeF
 
   return {
     html,
+    filename: `${slugName(biz.name)}_${isBuying ? 'Buying' : 'Selling'}_${state.selectedMonth || 'all'}.pdf`,
     share: { title: `${biz.name} — ${title}`, text: shareText },
   };
 }
@@ -457,6 +475,7 @@ export function buildStockReport({ state, items }) {
 
   return {
     html,
+    filename: `${slugName(biz.name)}_Stock_${todayISO()}.pdf`,
     share: { title: `${biz.name} — Stock Summary`, text: shareText },
   };
 }
@@ -529,6 +548,7 @@ export function buildDealersReport({ state, dealers, dealerStats }) {
 
   return {
     html,
+    filename: `${slugName(biz.name)}_Dealers_${state.selectedMonth || 'all'}.pdf`,
     share: { title: `${biz.name} — Dealers Summary`, text: shareText },
   };
 }

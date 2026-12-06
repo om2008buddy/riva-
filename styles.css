@@ -619,6 +619,34 @@ body {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.month-select {
+  height: 36px;
+  min-height: 36px;
+  width: auto;
+  max-width: 190px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: var(--bg-fill);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.month-select:hover {
+  background: var(--bg-fill-hover);
+}
+
+.month-select:focus {
+  outline: none;
+  box-shadow: var(--amber-ring);
 }
 
 .content-body {
@@ -1386,6 +1414,20 @@ body.modal-open {
   font-family: var(--font-sans);
 }
 
+.invoice-sheet th {
+  color: #6e6e73;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.12);
+  height: auto;
+  padding: 10px 14px;
+}
+
+.invoice-sheet td {
+  color: #1d1d1f;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+  height: auto;
+  padding: 10px 14px;
+}
+
 .invoice-top {
   display: flex;
   justify-content: space-between;
@@ -1782,33 +1824,45 @@ body.modal-open {
 }
 
 @media print {
-  body * {
-    visibility: hidden;
+  @page {
+    size: auto;
+    margin: 12mm;
   }
 
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1d1d1f !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #app,
+  #modal-root,
+  #toast-root,
   .site-watermark {
-    display: none;
-  }
-
-  #print-root,
-  #print-root * {
-    visibility: visible;
+    display: none !important;
   }
 
   #print-root {
-    display: block;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 24px;
-    background: #ffffff;
-    color: #1d1d1f;
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #1d1d1f !important;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
   }
 
   #print-root .invoice-sheet {
-    border: none;
-    padding: 0;
+    border: none !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
   }
 }

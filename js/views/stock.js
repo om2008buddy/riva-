@@ -6,11 +6,13 @@ import {
   escapeHtml,
   formatDate,
   formatINRHtml,
+  formatMonthLabel,
   formatQty,
+  matchesMonth,
   openConfirmSheet,
   openModal,
   printReport,
-  shareText,
+  sharePdf,
   showToast,
 } from '../utils.js';
 
@@ -68,9 +70,13 @@ export function renderStockView({ state, reloadData }) {
       </tr>
     `;
 
-  const movementHtml = state.data.movements.length
-    ? state.data.movements
-        .slice(0, 20)
+  const monthMovements = state.data.movements.filter((m) =>
+    matchesMonth(String(m.created_at || '').slice(0, 10), state.selectedMonth)
+  );
+
+  const movementHtml = monthMovements.length
+    ? monthMovements
+        .slice(0, 30)
         .map((m) => {
           const delta = Number(m.change_qty || 0);
           const srcLabel =
@@ -175,7 +181,10 @@ export function renderStockView({ state, reloadData }) {
 
     <div class="card">
       <div class="card-header">
-        <h3 class="card-title">Recent stock movements</h3>
+        <div>
+          <h3 class="card-title">Recent stock movements (${monthMovements.length})</h3>
+          <span style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(formatMonthLabel(state.selectedMonth))}</span>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -216,8 +225,8 @@ export function renderStockView({ state, reloadData }) {
   });
 
   document.getElementById('stock-share').addEventListener('click', () => {
-    const { share } = buildStockReport({ state, items });
-    shareText(share);
+    const { html, filename, share } = buildStockReport({ state, items });
+    sharePdf({ html, filename, ...share });
   });
 
   container.querySelectorAll('[data-adjust-item]').forEach((btn) => {

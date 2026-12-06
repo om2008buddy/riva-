@@ -5,10 +5,11 @@ import {
   closeModal,
   escapeHtml,
   formatINRHtml,
+  matchesMonth,
   openConfirmSheet,
   openModal,
   printReport,
-  shareText,
+  sharePdf,
   showToast,
 } from '../utils.js';
 
@@ -24,7 +25,7 @@ export function renderDealersView({ state, reloadData }) {
 
   const dealerStats = {};
   for (const b of state.data.bills) {
-    if (!b.dealer_id) continue;
+    if (!b.dealer_id || !matchesMonth(b.bill_date, state.selectedMonth)) continue;
     if (!dealerStats[b.dealer_id]) {
       dealerStats[b.dealer_id] = { count: 0, total: 0, pending: 0 };
     }
@@ -138,8 +139,8 @@ export function renderDealersView({ state, reloadData }) {
   });
 
   document.getElementById('dealers-share').addEventListener('click', () => {
-    const { share } = buildDealersReport({ state, dealers, dealerStats });
-    shareText(share);
+    const { html, filename, share } = buildDealersReport({ state, dealers, dealerStats });
+    sharePdf({ html, filename, ...share });
   });
 
   container.querySelectorAll('[data-edit-dealer]').forEach((btn) => {

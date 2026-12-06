@@ -49,6 +49,23 @@ export function todayISO() {
   return local.toISOString().slice(0, 10);
 }
 
+export function currentMonthISO() {
+  return todayISO().slice(0, 7);
+}
+
+export function formatMonthLabel(monthKey) {
+  if (!monthKey || monthKey === 'all') return 'All months';
+  const [y, m] = String(monthKey).split('-').map(Number);
+  if (!y || !m) return monthKey;
+  const d = new Date(y, m - 1, 1);
+  return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+}
+
+export function matchesMonth(dateStr, selectedMonth) {
+  if (!selectedMonth || selectedMonth === 'all') return true;
+  return String(dateStr || '').slice(0, 7) === selectedMonth;
+}
+
 export function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -203,4 +220,70 @@ export async function shareText({ title, text }) {
   document.execCommand('copy');
   ta.remove();
   showToast('Copied summary to clipboard', 'success');
+}
+
+export async function sharePdf({ html, filename = 'document.pdf', title = 'Document', text = '' }) {
+  if (typeof window.html2pdf !== 'function') {
+    await shareText({ title, text });
+    return;
+  }
+
+  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  const host = document.createElement('div');
+  host.style.position = 'fixed';
+  host.style.left = '-99999px';
+  host.style.top = '0';
+  host.style.width = '794px';
+  host.style.background = '#ffffff';
+  host.style.color = '#1d1d1f';
+  host.style.padding = '16px';
+  host.innerHTML = html;
+  document.body.appendChild(host);
+
+  try {
+    showToast('Preparing PDF...', 'info');
+    const worker = window
+      .html2pdf()
+      .set({
+        margin: [10, 10, 10, 10],
+        filename: safeName,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+      })
+      .from(host);
+
+    const blob = await worker.outputPdf('blob');
+    const pdfFile = new File([blob], safeName, { type: 'application/pdf' });
+
+    if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      try {
+        await navigator.share({
+          files: [pdfFile],
+          title,
+          text,
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    // Desktop fallback: download the actual PDF file directly
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = safeName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast(`Downloaded ${safeName}`, 'success');
+  } catch (err) {
+    showToast(err?.message || 'Could not generate PDF, sharing text instead', 'error');
+    await shareText({ title, text });
+  } finally {
+    host.remove();
+  }
 }

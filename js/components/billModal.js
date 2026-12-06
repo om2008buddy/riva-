@@ -19,7 +19,7 @@ import {
   openModal,
   closeModal,
   printReport,
-  shareText,
+  sharePdf,
   showToast,
 } from '../utils.js';
 
@@ -567,6 +567,10 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
 
         const createdIds = Array.isArray(result?.bills) ? result.bills.map((b) => b.id) : [];
         const count = createdIds.length || 1;
+        const billMonth = String(billDate || '').slice(0, 7);
+        if (billMonth && state.selectedMonth !== 'all' && state.selectedMonth !== billMonth) {
+          state.selectedMonth = billMonth;
+        }
         closeModal();
         showToast(
           `${count} ${isBuying ? 'Buying' : 'Selling'} bill${count > 1 ? 's' : ''} created & stock updated`,
@@ -732,7 +736,14 @@ export function openCreatedBillsSheet({ state, createdBills, flowType, reloadDat
   document.querySelectorAll('[data-created-share]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((x) => x.id === btn.dataset.createdShare);
-      if (bill) shareText(buildBillSharePayload({ state, bill }));
+      if (bill) {
+        const payload = buildBillSharePayload({ state, bill });
+        sharePdf({
+          html: buildBillInvoiceHtml({ state, bill }),
+          filename: `${bill.bill_no}.pdf`,
+          ...payload,
+        });
+      }
     });
   });
 }
@@ -870,7 +881,12 @@ export function openViewBillModal({ state, bill, reloadData = null }) {
   });
 
   document.getElementById('btn-share-bill').addEventListener('click', () => {
-    shareText(buildBillSharePayload({ state, bill }));
+    const payload = buildBillSharePayload({ state, bill });
+    sharePdf({
+      html: invoiceHtml,
+      filename: `${bill.bill_no}.pdf`,
+      ...payload,
+    });
   });
 
   const delBillBtn = document.getElementById('btn-delete-viewed-bill');

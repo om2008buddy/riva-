@@ -11,10 +11,12 @@ import {
   escapeHtml,
   formatDate,
   formatINRHtml,
+  formatMonthLabel,
   formatQty,
   initSegmentedControls,
+  matchesMonth,
   printReport,
-  shareText,
+  sharePdf,
 } from '../utils.js';
 
 function renderSplitBar(kachuVal, gstVal) {
@@ -36,7 +38,14 @@ function renderSplitBar(kachuVal, gstVal) {
 }
 
 export function renderDashboardView({ state, reloadData }) {
-  const bills = state.data.bills;
+  const bills = state.data.bills.filter((b) => matchesMonth(b.bill_date, state.selectedMonth));
+  const earlierPendingCount =
+    state.selectedMonth !== 'all'
+      ? state.data.bills.filter(
+          (b) =>
+            !matchesMonth(b.bill_date, state.selectedMonth) && Number(b.pending_amount || 0) > 0
+        ).length
+      : 0;
   const buying = bills.filter((b) => b.flow_type === 'buying');
   const selling = bills.filter((b) => b.flow_type === 'selling');
 
@@ -213,7 +222,12 @@ export function renderDashboardView({ state, reloadData }) {
           <div>
             <h3 class="card-title">Pending bills (${allPending.length})</h3>
             <div style="font-size: 13px; color: var(--text-secondary);">
-              Remains listed until pending balance reaches ₹0
+              Showing ${escapeHtml(formatMonthLabel(state.selectedMonth))} · remains listed until pending balance reaches ₹0
+              ${
+                earlierPendingCount > 0
+                  ? ` · <button type="button" class="btn-text" id="dash-view-all-months" style="border: none; font-size: 13px; font-weight: 600; cursor: pointer; padding: 0;">${earlierPendingCount} pending in other months</button>`
+                  : ''
+              }
             </div>
           </div>
           <div class="segmented" id="dash-pending-seg">
@@ -259,9 +273,19 @@ export function renderDashboardView({ state, reloadData }) {
   });
 
   document.getElementById('dash-share-summary').addEventListener('click', () => {
-    const { share } = buildDashboardReport({ state });
-    shareText(share);
+    const { html, filename, share } = buildDashboardReport({ state });
+    sharePdf({ html, filename, ...share });
   });
+
+  const viewAllMonthsBtn = document.getElementById('dash-view-all-months');
+  if (viewAllMonthsBtn) {
+    viewAllMonthsBtn.addEventListener('click', () => {
+      state.selectedMonth = 'all';
+      const sel = document.getElementById('topbar-month-select');
+      if (sel) sel.value = 'all';
+      renderDashboardView({ state, reloadData });
+    });
+  }
 
   document.getElementById('dash-new-buying').addEventListener('click', () => {
     openCreateBillModal({ state, flowType: 'buying', reloadData });

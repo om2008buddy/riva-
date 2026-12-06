@@ -5,7 +5,15 @@ import { renderDashboardView } from './views/dashboard.js';
 import { renderDealersView } from './views/dealers.js';
 import { renderStockView } from './views/stock.js';
 import { renderBillingView } from './views/billing.js';
-import { closeModal, escapeHtml, formatINR, showToast } from './utils.js';
+import {
+  closeModal,
+  currentMonthISO,
+  escapeHtml,
+  formatINR,
+  formatMonthLabel,
+  matchesMonth,
+  showToast,
+} from './utils.js';
 
 const STORAGE_KEY = 'riva_active_business_id';
 const THEME_KEY = 'riva_theme';
@@ -22,6 +30,8 @@ const state = {
   businessId: localStorage.getItem(STORAGE_KEY) || null,
   theme: getInitialTheme(),
   activePage: 'dashboard',
+  selectedMonth: currentMonthISO(),
+  lastKnownMonth: currentMonthISO(),
   loading: false,
   schemaMissing: false,
   lastError: null,
@@ -75,8 +85,35 @@ const PAGE_TITLES = {
   },
 };
 
+function syncCurrentMonthRollover() {
+  const nowMonth = currentMonthISO();
+  if (state.lastKnownMonth !== nowMonth) {
+    state.lastKnownMonth = nowMonth;
+    state.selectedMonth = nowMonth;
+  }
+}
+
+function getAvailableMonths() {
+  const set = new Set([currentMonthISO()]);
+  for (const b of state.data.bills || []) {
+    if (b.bill_date && String(b.bill_date).length >= 7) {
+      set.add(String(b.bill_date).slice(0, 7));
+    }
+  }
+  for (const m of state.data.movements || []) {
+    if (m.created_at && String(m.created_at).length >= 7) {
+      set.add(String(m.created_at).slice(0, 7));
+    }
+  }
+  if (state.selectedMonth && state.selectedMonth !== 'all') {
+    set.add(state.selectedMonth);
+  }
+  return Array.from(set).sort((a, b) => b.localeCompare(a));
+}
+
 async function reloadData() {
   if (!state.businessId) return;
+  syncCurrentMonthRollover();
   state.loading = true;
   state.lastError = null;
   renderAppShell();
@@ -98,6 +135,8 @@ async function reloadData() {
 function selectBusiness(businessId) {
   state.businessId = businessId;
   state.activePage = 'dashboard';
+  state.selectedMonth = currentMonthISO();
+  state.lastKnownMonth = state.selectedMonth;
   localStorage.setItem(STORAGE_KEY, businessId);
   reloadData();
 }
@@ -233,7 +272,10 @@ function renderAppShell() {
 
   document.body.classList.add('in-workspace');
 
-  const pendingCount = state.data.bills.filter((b) => Number(b.pending_amount || 0) > 0).length;
+  const curMonth = currentMonthISO();
+  const monthsList = getAvailableMonths();
+  const monthBills = state.data.bills.filter((b) => matchesMonth(b.bill_date, state.selectedMonth));
+  const pendingCount = monthBills.filter((b) => Number(b.pending_amount || 0) > 0).length;
   const pageMeta = PAGE_TITLES[state.activePage] || PAGE_TITLES.dashboard;
 
   const root = document.getElementById('app');
@@ -291,6 +333,17 @@ function renderAppShell() {
               </div>
             </div>
             <div class="topbar-actions">
+              <select class="month-select" id="topbar-month-select" aria-label="Select month">
+                ${monthsList
+                  .map(
+                    (m) =>
+                      `<option value="${m}" ${state.selectedMonth === m ? 'selected' : ''}>${escapeHtml(
+                        formatMonthLabel(m)
+                      )}${m === curMonth ? ' (Current)' : ''}</option>`
+                  )
+                  .join('')}
+                <option value="all" ${state.selectedMonth === 'all' ? 'selected' : ''}>All months</option>
+              </select>
               <button class="topbar-brand-pill" id="btn-mobile-switch" title="Switch Business">
                 <span class="status-dot ${state.lastError ? 'error' : ''}"></span>
                 <span>${escapeHtml(biz.badge)}</span>
@@ -344,6 +397,10 @@ function renderAppShell() {
   document.getElementById('btn-mobile-switch').addEventListener('click', switchToSelector);
   document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
   document.getElementById('btn-refresh-data').addEventListener('click', reloadData);
+  document.getElementById('topbar-month-select').addEventListener('change', (e) => {
+    state.selectedMonth = e.target.value;
+    renderAppShell();
+  });
 
   root.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -385,6 +442,15 @@ function renderActivePage() {
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeModal();
+  }
+});
+
+window.addEventListener('focus', () => {
+  const nowMonth = currentMonthISO();
+  if (state.businessId && state.lastKnownMonth !== nowMonth) {
+    state.lastKnownMonth = nowMonth;
+    state.selectedMonth = nowMonth;
+    renderAppShell();
   }
 });
 

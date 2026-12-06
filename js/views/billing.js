@@ -11,9 +11,11 @@ import {
   escapeHtml,
   formatDate,
   formatINRHtml,
+  formatMonthLabel,
   initSegmentedControls,
+  matchesMonth,
   printReport,
-  shareText,
+  sharePdf,
 } from '../utils.js';
 
 export function renderBillingView({ state, flowType, reloadData }) {
@@ -31,7 +33,9 @@ export function renderBillingView({ state, flowType, reloadData }) {
     }
   }
 
-  const allFlowBills = state.data.bills.filter((b) => b.flow_type === flowType);
+  const allFlowBills = state.data.bills.filter(
+    (b) => b.flow_type === flowType && matchesMonth(b.bill_date, state.selectedMonth)
+  );
   const filteredBills = allFlowBills.filter((b) => {
     if (activeTypeFilter !== 'all' && b.bill_type !== activeTypeFilter) return false;
     if (!searchQuery) return true;
@@ -183,9 +187,14 @@ export function renderBillingView({ state, flowType, reloadData }) {
 
     <div class="card">
       <div class="card-header">
-        <h3 class="card-title">
-          ${isBuying ? 'Buying bills' : 'Selling bills'} (${filteredBills.length})
-        </h3>
+        <div>
+          <h3 class="card-title">
+            ${isBuying ? 'Buying bills' : 'Selling bills'} (${filteredBills.length})
+          </h3>
+          <div style="font-size: 13px; color: var(--text-secondary);">
+            ${escapeHtml(formatMonthLabel(state.selectedMonth))}
+          </div>
+        </div>
         <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
           <button class="btn btn-soft btn-sm" id="billing-print">${icons.printer(14)}<span>Print</span></button>
           <button class="btn btn-soft btn-sm" id="billing-share">${icons.share(14)}<span>Share</span></button>
@@ -244,8 +253,13 @@ export function renderBillingView({ state, flowType, reloadData }) {
   });
 
   document.getElementById('billing-share').addEventListener('click', () => {
-    const { share } = buildBillingReport({ state, flowType, filteredBills, activeTypeFilter });
-    shareText(share);
+    const { html, filename, share } = buildBillingReport({
+      state,
+      flowType,
+      filteredBills,
+      activeTypeFilter,
+    });
+    sharePdf({ html, filename, ...share });
   });
 
   container.querySelectorAll('[data-view-bill]').forEach((btn) => {
