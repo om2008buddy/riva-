@@ -198,8 +198,12 @@ export function renderBillingView({ state, flowType, reloadData }) {
           </div>
         </div>
         <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;">
-          <button class="btn btn-soft btn-sm" id="billing-print">${icons.printer(14)}<span>Print</span></button>
-          <button class="btn btn-soft btn-sm" id="billing-share">${icons.share(14)}<span>Share</span></button>
+          <button class="btn btn-soft btn-sm" id="billing-print-kachu">${icons.printer(14)}<span>Print Kachu</span></button>
+          <button class="btn btn-soft btn-sm" id="billing-share-kachu">${icons.share(14)}<span>Share Kachu</span></button>
+          <button class="btn btn-soft btn-sm" id="billing-print-gst">${icons.printer(14)}<span>Print GST</span></button>
+          <button class="btn btn-soft btn-sm" id="billing-share-gst">${icons.share(14)}<span>Share GST</span></button>
+          <button class="btn btn-soft btn-sm" id="billing-print">${icons.printer(14)}<span>Print All</span></button>
+          <button class="btn btn-soft btn-sm" id="billing-share">${icons.share(14)}<span>Share All</span></button>
         </div>
       </div>
       <div class="table-wrap">
@@ -248,6 +252,57 @@ export function renderBillingView({ state, flowType, reloadData }) {
   document.getElementById('btn-create-bill').addEventListener('click', openNew);
   const emptyBtn = document.getElementById('empty-create-bill');
   if (emptyBtn) emptyBtn.addEventListener('click', openNew);
+
+  const getByType = (t) =>
+    allFlowBills.filter((b) => {
+      if (t !== 'all' && b.bill_type !== t) return false;
+      if (!searchQuery) return true;
+      const modesText = (modesByBill[b.id] || []).join(' ');
+      return [b.bill_no, b.party_name, b.party_firm, b.party_gst, b.party_phone, modesText]
+        .join(' ')
+        .toLowerCase()
+        .includes(searchQuery);
+    });
+
+  document.getElementById('billing-print-kachu').addEventListener('click', () => {
+    const { html } = buildBillingReport({
+      state,
+      flowType,
+      filteredBills: getByType('kachu'),
+      activeTypeFilter: 'kachu',
+    });
+    printReport(html);
+  });
+
+  document.getElementById('billing-share-kachu').addEventListener('click', () => {
+    const { html, filename, share } = buildBillingReport({
+      state,
+      flowType,
+      filteredBills: getByType('kachu'),
+      activeTypeFilter: 'kachu',
+    });
+    sharePdf({ html, filename, ...share });
+  });
+
+  document.getElementById('billing-print-gst').addEventListener('click', () => {
+    const { html } = buildBillingReport({
+      state,
+      flowType,
+      filteredBills: getByType('gst'),
+      activeTypeFilter: 'gst',
+    });
+    printReport(html);
+  });
+
+  document.getElementById('billing-share-gst').addEventListener('click', () => {
+    const { html, filename, share } = buildBillingReport({
+      state,
+      flowType,
+      filteredBills: getByType('gst'),
+      activeTypeFilter: 'gst',
+    });
+    sharePdf({ html, filename, ...share });
+  });
 
   document.getElementById('billing-print').addEventListener('click', () => {
     const { html } = buildBillingReport({ state, flowType, filteredBills, activeTypeFilter });

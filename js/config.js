@@ -7,9 +7,9 @@ export const PAYMENT_MODES = ['Cash', 'Card', 'Net Banking', 'UPI', 'Cheque'];
 export const BUSINESSES = {
   riva_fashion: {
     id: 'riva_fashion',
-    name: 'Riva Fashion',
+    name: 'Riva Fashion Bazar',
     tagline: 'Apparel & Couture Billing Ledger',
-    badge: 'RF',
+    badge: 'RFB',
     logoSvg: `
       <svg viewBox="0 0 48 48" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="4" y="4" width="40" height="40" rx="11" stroke="currentColor" stroke-width="2"/>
@@ -20,9 +20,9 @@ export const BUSINESSES = {
   },
   shreenath_fancy_les: {
     id: 'shreenath_fancy_les',
-    name: 'Shreenath Fancy Les',
+    name: 'Shreenath Fancy Lace',
     tagline: 'Lace, Borders & Trims Ledger',
-    badge: 'SF',
+    badge: 'SFL',
     logoSvg: `
       <svg viewBox="0 0 48 48" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path d="M24 5L28.8 11.2L36.5 9.8L37.5 17.5L43.2 22.2L39.4 29L41.2 36.5L33.6 38.4L29.8 44L24 40.2L18.2 44L14.4 38.4L6.8 36.5L8.6 29L4.8 22.2L10.5 17.5L11.5 9.8L19.2 11.2L24 5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>

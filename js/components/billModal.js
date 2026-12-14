@@ -819,16 +819,174 @@ export function confirmAndDeleteBill({ state, bill, reloadData }) {
   });
 }
 
+export function openVepariSettlementModal({ state, vepari, flowType, reloadData }) {
+  const isBuying = flowType === 'buying';
+  const pendingBills = vepari.bills
+    .filter((b) => b.flow_type === flowType && Number(b.pending_amount || 0) > 0)
+    .sort((a, b) => String(a.bill_date).localeCompare(String(b.bill_date)));
+
+  if (pendingBills.length === 0) {
+    showToast(isBuying ? 'No pending bills to pay' : 'No pending bills to receive', 'info');
+    return;
+  }
+
+  const totalPending = round2(
+    pendingBills.reduce((acc, b) => acc + Number(b.pending_amount || 0), 0)
+  );
+
+  openModal(`
+    <div class="modal">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3>${isBuying ? 'Pay Money (Give)' : 'Receive Money (Take)'} — ${escapeHtml(vepari.name)}</h3>
+        <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
+      </div>
+      <form id="vepari-settle-form">
+        <div class="modal-body">
+          <div class="dealer-preview-box">
+            <div><span>Vepari:</span> <strong>${escapeHtml(vepari.name)}</strong></div>
+            <div><span>Pending bills:</span> <strong>${pendingBills.length}</strong></div>
+            <div style="grid-column: 1 / -1;">
+              <span>${isBuying ? 'Total left to give:' : 'Total left to take:'}</span>
+              <strong class="num" style="color: ${isBuying ? 'var(--pending-pay)' : 'var(--pending-collect)'};">${formatINR(totalPending)}</strong>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Apply payment to</label>
+            <select class="select" name="target_bill_id" id="vep-target-bill">
+              <option value="auto">Auto-apply across oldest pending bills (${formatINR(totalPending)})</option>
+              ${pendingBills
+                .map(
+                  (b) =>
+                    `<option value="${b.id}">${escapeHtml(b.bill_no)} · ${
+                      b.bill_type === 'gst' ? 'GST' : 'Kachu'
+                    } (${formatDate(b.bill_date)}) — Pending ${formatINR(b.pending_amount)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>Amount (₹) <span class="req">*</span></label>
+              <input class="input num" type="number" step="0.01" min="0.01" max="${totalPending}" name="amount" id="vep-settle-amount" value="${totalPending}" required />
+            </div>
+            <div class="field">
+              <label>Date <span class="req">*</span></label>
+              <input class="input" type="date" name="payment_date" value="${todayISO()}" required />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>Payment Mode</label>
+              <select class="select" name="payment_mode">
+                ${renderPaymentModeOptions('Cash')}
+              </select>
+            </div>
+            <div class="field">
+              <label>Note</label>
+              <input class="input" name="note" placeholder="Optional reference / remarks" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-accent" id="vep-settle-submit">
+            ${isBuying ? 'Record Payment' : 'Record Receipt'}
+          </button>
+        </div>
+      </form>
+    </div>
+  `);
+
+  const targetSel = document.getElementById('vep-target-bill');
+  const amtInput = document.getElementById('vep-settle-amount');
+  targetSel.addEventListener('change', (e) => {
+    if (e.target.value === 'auto') {
+      amtInput.max = String(totalPending);
+      amtInput.value = String(totalPending);
+    } else {
+      const b = pendingBills.find((x) => x.id === e.target.value);
+      const p = Number(b?.pending_amount || 0);
+      amtInput.max = String(p);
+      amtInput.value = String(p);
+    }
+  });
+
+  document.getElementById('vepari-settle-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('vep-settle-submit');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    const fd = new FormData(e.target);
+
+    const targetId = fd.get('target_bill_id');
+    let remainingToApply = round2(Number(fd.get('amount')));
+    const payDate = fd.get('payment_date');
+    const payMode = fd.get('payment_mode');
+    const note = fd.get('note');
+
+    try {
+      if (targetId === 'auto') {
+        for (const b of pendingBills) {
+          if (remainingToApply <= 0) break;
+          const billPend = round2(Number(b.pending_amount || 0));
+          const chunk = round2(Math.min(remainingToApply, billPend));
+          if (chunk > 0) {
+            await recordBillPayment({
+              bill_id: b.id,
+              amount: chunk,
+              payment_date: payDate,
+              payment_mode: payMode,
+              note,
+            });
+            remainingToApply = round2(remainingToApply - chunk);
+          }
+        }
+      } else {
+        await recordBillPayment({
+          bill_id: targetId,
+          amount: remainingToApply,
+          payment_date: payDate,
+          payment_mode: payMode,
+          note,
+        });
+      }
+      closeModal();
+      showToast(isBuying ? 'Payment recorded' : 'Receipt recorded', 'success');
+      await reloadData();
+    } catch (err) {
+      showToast(err.message || 'Could not record transaction.', 'error');
+      btn.disabled = false;
+      btn.textContent = isBuying ? 'Record Payment' : 'Record Receipt';
+    }
+  });
+}
+
 export function openViewBillModal({ state, bill, reloadData = null }) {
   const payments = state.data.payments.filter((p) => p.bill_id === bill.id);
   const isGst = bill.bill_type === 'gst';
   const invoiceHtml = buildBillInvoiceHtml({ state, bill });
+  const sibling = bill.batch_id
+    ? state.data.bills.find((b) => b.batch_id === bill.batch_id && b.id !== bill.id)
+    : null;
 
   openModal(`
     <div class="modal modal-lg">
       <div class="sheet-handle"></div>
       <div class="modal-header">
-        <h3>${isGst ? 'GST Bill' : 'Kachu / Paka Bill'} — ${escapeHtml(bill.bill_no)}</h3>
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <h3>${isGst ? 'GST Bill' : 'Kachu / Paka Bill'} — ${escapeHtml(bill.bill_no)}</h3>
+          ${
+            sibling
+              ? `<button type="button" class="btn btn-soft btn-sm" id="btn-switch-sibling">View ${
+                  sibling.bill_type === 'gst' ? 'GST' : 'Kachu'
+                } Bill (${escapeHtml(sibling.bill_no)})</button>`
+              : ''
+          }
+        </div>
         <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
       </div>
       <div class="modal-body">
@@ -879,6 +1037,13 @@ export function openViewBillModal({ state, bill, reloadData = null }) {
   document.getElementById('btn-print-bill').addEventListener('click', () => {
     printReport(invoiceHtml);
   });
+
+  const siblingBtn = document.getElementById('btn-switch-sibling');
+  if (siblingBtn && sibling) {
+    siblingBtn.addEventListener('click', () => {
+      openViewBillModal({ state, bill: sibling, reloadData });
+    });
+  }
 
   document.getElementById('btn-share-bill').addEventListener('click', () => {
     const payload = buildBillSharePayload({ state, bill });

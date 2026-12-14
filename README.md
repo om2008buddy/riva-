@@ -1,4 +1,4 @@
-# Riva Fashion & Shreenath Fancy Les — Billing & Inventory App
+# Riva Fashion Bazar & Shreenath Fancy Lace — Billing & Inventory App
 
 Dual-business billing, dealer directory, stock management, and Kachu/GST split-billing web application powered by **Supabase** and hosted statically on **GitHub Pages**.
 
@@ -14,7 +14,7 @@ Dual-business billing, dealer directory, stock management, and Kachu/GST split-b
 
 ## Features
 
-- **Business Switcher**: Switch cleanly between **Riva Fashion** and **Shreenath Fancy Les** with distinct logos and isolated ledgers.
+- **Business Switcher**: Switch cleanly between **Riva Fashion Bazar** and **Shreenath Fancy Lace** with distinct logos and isolated ledgers.
 - **Dealers Directory**: Dealer Name, Firm Name, GST Number, Phone No., Firm Address.
 - **Stock Management**: Manual stock additions/adjustments plus automatic additions on Buying bills and deductions on Selling bills.
 - **Kachu & GST Split Billing**: Split any Buying or Selling bill into Kachu/Paka and GST amounts, automatically creating two separate bills with All / Kachu / GST filter views, partial/full payment tracking, and printable invoices.

@@ -570,3 +570,144 @@ export function buildDealersReport({ state, dealers, dealerStats }) {
     share: { title: `${biz.name} — Dealers Summary`, text: shareText },
   };
 }
+
+export function buildVepariReport({ state, vepari, bills, payments }) {
+  const biz = BUSINESSES[state.businessId];
+  const net = round2(vepari.sellPending - vepari.buyPending);
+  const netLabel =
+    net > 0
+      ? `Net to Take: ${formatINR(net)}`
+      : net < 0
+      ? `Net to Give: ${formatINR(Math.abs(net))}`
+      : 'Net Balance: Settled (₹0)';
+
+  const html = `
+    <div class="invoice-sheet">
+      ${letterheadHeader(biz, `Vepari Khata — ${vepari.name}`, `${bills.length} bills`)}
+
+      <div class="invoice-party">
+        <div>
+          <div style="font-size: 12px; color: #6e6e73; font-weight: 500; margin-bottom: 4px;">Vepari details</div>
+          <div style="font-weight: 600; font-size: 14px;">${escapeHtml(vepari.name)}</div>
+          ${vepari.firm ? `<div>Firm: ${escapeHtml(vepari.firm)}</div>` : ''}
+          ${vepari.gst ? `<div>GSTIN: ${escapeHtml(vepari.gst)}</div>` : ''}
+          ${vepari.phone ? `<div>Phone: ${escapeHtml(vepari.phone)}</div>` : ''}
+          ${vepari.address ? `<div>Address: ${escapeHtml(vepari.address)}</div>` : ''}
+        </div>
+        <div>
+          <div style="font-size: 12px; color: #6e6e73; font-weight: 500; margin-bottom: 4px;">Account summary</div>
+          <div>To Take (Selling Pending): <strong class="num" style="color: #d97706;">${formatINR(vepari.sellPending)}</strong></div>
+          <div>To Give (Buying Pending): <strong class="num" style="color: #c2410c;">${formatINR(vepari.buyPending)}</strong></div>
+          <div style="margin-top: 6px; font-weight: 600;">${escapeHtml(netLabel)}</div>
+        </div>
+      </div>
+
+      <div class="invoice-party" style="grid-template-columns: 1fr 1fr;">
+        <div>
+          <div style="font-weight: 600; margin-bottom: 4px;">Buying (What I Bought)</div>
+          <div>Billed: <strong class="num">${formatINR(vepari.buyTotal)}</strong> (Kachu ${formatINR(vepari.buyKachu)} · GST ${formatINR(vepari.buyGst)})</div>
+          <div>Paid: <strong class="num">${formatINR(vepari.buyPaid)}</strong> · Pending: <strong class="num">${formatINR(vepari.buyPending)}</strong></div>
+        </div>
+        <div>
+          <div style="font-weight: 600; margin-bottom: 4px;">Selling (What I Sold)</div>
+          <div>Billed: <strong class="num">${formatINR(vepari.sellTotal)}</strong> (Kachu ${formatINR(vepari.sellKachu)} · GST ${formatINR(vepari.sellGst)})</div>
+          <div>Collected: <strong class="num">${formatINR(vepari.sellCollected)}</strong> · Pending: <strong class="num">${formatINR(vepari.sellPending)}</strong></div>
+        </div>
+      </div>
+
+      ${
+        bills.length
+          ? `
+        <div class="table-wrap" style="border: 0.5px solid rgba(0, 0, 0, 0.14); border-radius: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Bill no.</th>
+                <th>Flow</th>
+                <th>Type</th>
+                <th>Date</th>
+                <th class="text-right">Amount</th>
+                <th class="text-right">Paid</th>
+                <th class="text-right">Pending</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bills
+                .map(
+                  (b) => `
+                <tr>
+                  <td>${escapeHtml(b.bill_no)}</td>
+                  <td>${b.flow_type === 'buying' ? 'Buying' : 'Selling'}</td>
+                  <td>${b.bill_type === 'gst' ? 'GST' : 'Kachu'}</td>
+                  <td>${formatDate(b.bill_date)}</td>
+                  <td class="text-right num">${formatINR(b.amount)}</td>
+                  <td class="text-right num">${formatINR(b.paid_amount)}</td>
+                  <td class="text-right num">${formatINR(b.pending_amount)}</td>
+                </tr>
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `
+          : ''
+      }
+
+      ${
+        payments.length
+          ? `
+        <div style="margin-top: 18px;">
+          <div style="font-size: 13px; font-weight: 500; color: #6e6e73; margin-bottom: 8px;">Recent payments (${payments.length})</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Bill no.</th>
+                <th>Mode</th>
+                <th>Note</th>
+                <th class="text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${payments
+                .slice(0, 25)
+                .map(
+                  (p) => `
+                <tr>
+                  <td>${formatDate(p.payment_date)}</td>
+                  <td>${escapeHtml(p.bill_no || '—')}</td>
+                  <td>${escapeHtml(p.payment_mode)}</td>
+                  <td>${escapeHtml(p.note || '—')}</td>
+                  <td class="text-right num">${formatINR(p.amount)}</td>
+                </tr>
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `
+          : ''
+      }
+    </div>
+  `;
+
+  const shareText = [
+    `${biz.name} — Vepari Khata: ${vepari.name}${vepari.firm ? ` (${vepari.firm})` : ''}`,
+    `Date: ${formatDate(todayISO())}`,
+    '',
+    `To Take (Selling Pending): ${formatINR(vepari.sellPending)}`,
+    `To Give (Buying Pending): ${formatINR(vepari.buyPending)}`,
+    netLabel,
+    '',
+    `Buying: Billed ${formatINR(vepari.buyTotal)} | Paid ${formatINR(vepari.buyPaid)}`,
+    `Selling: Billed ${formatINR(vepari.sellTotal)} | Collected ${formatINR(vepari.sellCollected)}`,
+  ].join('\n');
+
+  return {
+    html,
+    filename: `${slugName(biz.name)}_Vepari_${slugName(vepari.name)}_${todayISO()}.pdf`,
+    share: { title: `${biz.name} · ${vepari.name} Khata`, text: shareText },
+  };
+}

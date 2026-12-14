@@ -2,6 +2,7 @@ import { BUSINESSES } from './config.js';
 import { icons } from './icons.js';
 import { fetchBusinessData, fetchLandingStats, isSchemaMissingError } from './supabase.js';
 import { renderDashboardView } from './views/dashboard.js';
+import { renderVepariView } from './views/vepari.js';
 import { renderDealersView } from './views/dealers.js';
 import { renderStockView } from './views/stock.js';
 import { renderBillingView } from './views/billing.js';
@@ -32,6 +33,11 @@ const state = {
   activePage: 'dashboard',
   selectedMonth: currentMonthISO(),
   lastKnownMonth: currentMonthISO(),
+  mobileNavOpen: false,
+  selectedVepariKey: null,
+  vepariSearch: '',
+  vepariTypeFilter: 'all',
+  vepariFlowFilter: 'all',
   loading: false,
   schemaMissing: false,
   lastError: null,
@@ -56,6 +62,7 @@ const state = {
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: icons.dashboard },
+  { id: 'vepari', label: 'Vepari', icon: icons.bookOpen },
   { id: 'dealers', label: 'Dealers', icon: icons.users },
   { id: 'stock', label: 'Stock', icon: icons.package },
   { id: 'buying', label: 'Buying', icon: icons.shoppingBag },
@@ -66,6 +73,10 @@ const PAGE_TITLES = {
   dashboard: {
     title: 'Dashboard',
     subtitle: 'Totals, Kachu & GST breakdown, and live pending bills',
+  },
+  vepari: {
+    title: 'Vepari',
+    subtitle: 'Search any Vepari for To Take, To Give, Net balance, Pay & Receive',
   },
   dealers: {
     title: 'Dealers',
@@ -132,13 +143,26 @@ async function reloadData() {
   }
 }
 
-function selectBusiness(businessId) {
+function selectBusiness(businessId, keepPage = false) {
   state.businessId = businessId;
-  state.activePage = 'dashboard';
+  if (!keepPage) state.activePage = 'dashboard';
+  state.selectedVepariKey = null;
   state.selectedMonth = currentMonthISO();
   state.lastKnownMonth = state.selectedMonth;
+  state.mobileNavOpen = false;
   localStorage.setItem(STORAGE_KEY, businessId);
   reloadData();
+}
+
+function setMobileNav(open) {
+  state.mobileNavOpen = Boolean(open);
+  const shell = document.getElementById('app-shell');
+  const sidebar = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (shell) shell.classList.toggle('nav-open', state.mobileNavOpen);
+  if (sidebar) sidebar.classList.toggle('open', state.mobileNavOpen);
+  if (backdrop) backdrop.classList.toggle('open', state.mobileNavOpen);
+  document.body.classList.toggle('nav-locked', state.mobileNavOpen);
 }
 
 function switchToSelector() {
@@ -270,6 +294,7 @@ function renderAppShell() {
     return;
   }
 
+  const otherBiz = Object.values(BUSINESSES).find((b) => b.id !== state.businessId);
   document.body.classList.add('in-workspace');
 
   const curMonth = currentMonthISO();
@@ -280,8 +305,18 @@ function renderAppShell() {
 
   const root = document.getElementById('app');
   root.innerHTML = `
-    <div class="app-shell">
-      <aside class="sidebar" id="sidebar">
+    <div class="app-shell ${state.mobileNavOpen ? 'nav-open' : ''}" id="app-shell">
+      <div class="sidebar-backdrop ${state.mobileNavOpen ? 'open' : ''}" id="sidebar-backdrop" aria-hidden="true"></div>
+
+      <aside class="sidebar ${state.mobileNavOpen ? 'open' : ''}" id="sidebar">
+        <div class="sidebar-mobile-bar">
+          <span class="sidebar-mobile-title">Menu</span>
+          <button class="sidebar-close-btn" id="btn-close-sidebar" aria-label="Close Menu">
+            ${icons.x(16)}
+            <span>Close</span>
+          </button>
+        </div>
+
         <div class="brand-header">
           <div class="brand-logo-plain">${biz.logoSvg}</div>
           <div class="brand-meta">
@@ -290,10 +325,20 @@ function renderAppShell() {
           </div>
         </div>
 
-        <button class="switch-btn" id="btn-switch-business">
-          <span>Switch business</span>
-          ${icons.repeat(15)}
-        </button>
+        <div class="firm-hop-group">
+          ${
+            otherBiz
+              ? `<button class="switch-btn firm-hop-btn" id="btn-hop-firm" title="Switch directly to ${escapeHtml(otherBiz.name)}">
+                  <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Hop to ${escapeHtml(otherBiz.name)}</span>
+                  ${icons.arrowRight(14)}
+                </button>`
+              : ''
+          }
+          <button class="switch-btn" id="btn-switch-business">
+            <span>All firms</span>
+            ${icons.repeat(14)}
+          </button>
+        </div>
 
         <div class="nav-section-label">Menu</div>
         <nav class="nav-list">
@@ -327,6 +372,9 @@ function renderAppShell() {
         <header class="topbar">
           <div class="topbar-inner">
             <div class="topbar-left">
+              <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Open menu">
+                ${icons.menu(20)}
+              </button>
               <div class="topbar-titles">
                 <h1 class="page-title">${escapeHtml(pageMeta.title)}</h1>
                 <p class="page-subtitle">${escapeHtml(pageMeta.subtitle)}</p>
@@ -344,15 +392,19 @@ function renderAppShell() {
                   .join('')}
                 <option value="all" ${state.selectedMonth === 'all' ? 'selected' : ''}>All months</option>
               </select>
-              <button class="topbar-brand-pill" id="btn-mobile-switch" title="Switch Business">
-                <span class="status-dot ${state.lastError ? 'error' : ''}"></span>
-                <span>${escapeHtml(biz.badge)}</span>
-                ${icons.repeat(13)}
-              </button>
+              ${
+                otherBiz
+                  ? `<button class="topbar-brand-pill" id="btn-mobile-hop" title="Switch directly to ${escapeHtml(otherBiz.name)}">
+                      <span class="status-dot ${state.lastError ? 'error' : ''}"></span>
+                      <span>${escapeHtml(biz.badge)}</span>
+                      ${icons.repeat(13)}
+                    </button>`
+                  : ''
+              }
               ${renderThemeToggleHtml()}
-              <button class="btn btn-soft btn-sm" id="btn-refresh-data" aria-label="Refresh">
+              <button class="btn btn-soft btn-sm btn-refresh-compact" id="btn-refresh-data" aria-label="Refresh">
                 ${icons.refresh(15)}
-                <span>${state.loading ? 'Syncing' : 'Refresh'}</span>
+                <span class="refresh-label">${state.loading ? 'Syncing' : 'Refresh'}</span>
               </button>
             </div>
           </div>
@@ -377,24 +429,44 @@ function renderAppShell() {
           <div id="page-content"></div>
         </main>
       </div>
-
-      <nav class="bottom-tabbar" aria-label="Primary Navigation">
-        ${NAV_ITEMS.map((item) => {
-          const showDot = item.id === 'dashboard' && pendingCount > 0;
-          return `
-            <button class="tabbar-item ${state.activePage === item.id ? 'active' : ''}" data-nav="${item.id}">
-              ${item.icon(20)}
-              <span>${item.label}</span>
-              ${showDot ? `<span class="tabbar-dot num">${pendingCount}</span>` : ''}
-            </button>
-          `;
-        }).join('')}
-      </nav>
     </div>
   `;
 
-  document.getElementById('btn-switch-business').addEventListener('click', switchToSelector);
-  document.getElementById('btn-mobile-switch').addEventListener('click', switchToSelector);
+  document.body.classList.toggle('nav-locked', state.mobileNavOpen);
+
+  document.getElementById('btn-switch-business').addEventListener('click', () => {
+    setMobileNav(false);
+    switchToSelector();
+  });
+
+  const hopBtn = document.getElementById('btn-hop-firm');
+  if (hopBtn && otherBiz) {
+    hopBtn.addEventListener('click', () => {
+      setMobileNav(false);
+      selectBusiness(otherBiz.id, true);
+      showToast(`Switched to ${otherBiz.name}`, 'info');
+    });
+  }
+
+  const mobileHopBtn = document.getElementById('btn-mobile-hop');
+  if (mobileHopBtn && otherBiz) {
+    mobileHopBtn.addEventListener('click', () => {
+      setMobileNav(false);
+      selectBusiness(otherBiz.id, true);
+      showToast(`Switched to ${otherBiz.name}`, 'info');
+    });
+  }
+
+  document.getElementById('btn-mobile-menu').addEventListener('click', () => {
+    setMobileNav(!state.mobileNavOpen);
+  });
+  document.getElementById('btn-close-sidebar').addEventListener('click', () => {
+    setMobileNav(false);
+  });
+  document.getElementById('sidebar-backdrop').addEventListener('click', () => {
+    setMobileNav(false);
+  });
+
   document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
   document.getElementById('btn-refresh-data').addEventListener('click', reloadData);
   document.getElementById('topbar-month-select').addEventListener('change', (e) => {
@@ -405,6 +477,8 @@ function renderAppShell() {
   root.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.activePage = btn.dataset.nav;
+      if (btn.dataset.nav !== 'vepari') state.selectedVepariKey = null;
+      setMobileNav(false);
       renderAppShell();
       window.scrollTo({ top: 0, behavior: 'instant' });
     });
@@ -420,6 +494,9 @@ function renderActivePage() {
   }
 
   switch (state.activePage) {
+    case 'vepari':
+      renderVepariView({ state, reloadData });
+      break;
     case 'dealers':
       renderDealersView({ state, reloadData });
       break;
@@ -441,6 +518,7 @@ function renderActivePage() {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (state.mobileNavOpen) setMobileNav(false);
     closeModal();
   }
 });
