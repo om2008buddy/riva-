@@ -139,8 +139,8 @@ export function renderDealersView({ state, reloadData }) {
   });
 
   document.getElementById('dealers-share').addEventListener('click', () => {
-    const { html, filename, share } = buildDealersReport({ state, dealers, dealerStats });
-    sharePdf({ html, filename, ...share });
+    const { pdfSpec, filename, share } = buildDealersReport({ state, dealers, dealerStats });
+    sharePdf({ pdfSpec, filename, ...share });
   });
 
   container.querySelectorAll('[data-edit-dealer]').forEach((btn) => {

@@ -275,13 +275,13 @@ export function renderBillingView({ state, flowType, reloadData }) {
   });
 
   document.getElementById('billing-share-kachu').addEventListener('click', () => {
-    const { html, filename, share } = buildBillingReport({
+    const { pdfSpec, filename, share } = buildBillingReport({
       state,
       flowType,
       filteredBills: getByType('kachu'),
       activeTypeFilter: 'kachu',
     });
-    sharePdf({ html, filename, ...share });
+    sharePdf({ pdfSpec, filename, ...share });
   });
 
   document.getElementById('billing-print-gst').addEventListener('click', () => {
@@ -295,13 +295,13 @@ export function renderBillingView({ state, flowType, reloadData }) {
   });
 
   document.getElementById('billing-share-gst').addEventListener('click', () => {
-    const { html, filename, share } = buildBillingReport({
+    const { pdfSpec, filename, share } = buildBillingReport({
       state,
       flowType,
       filteredBills: getByType('gst'),
       activeTypeFilter: 'gst',
     });
-    sharePdf({ html, filename, ...share });
+    sharePdf({ pdfSpec, filename, ...share });
   });
 
   document.getElementById('billing-print').addEventListener('click', () => {
@@ -310,13 +310,13 @@ export function renderBillingView({ state, flowType, reloadData }) {
   });
 
   document.getElementById('billing-share').addEventListener('click', () => {
-    const { html, filename, share } = buildBillingReport({
+    const { pdfSpec, filename, share } = buildBillingReport({
       state,
       flowType,
       filteredBills,
       activeTypeFilter,
     });
-    sharePdf({ html, filename, ...share });
+    sharePdf({ pdfSpec, filename, ...share });
   });
 
   container.querySelectorAll('[data-view-bill]').forEach((btn) => {
@@ -339,7 +339,6 @@ export function renderBillingView({ state, flowType, reloadData }) {
       if (bill) {
         const payload = buildBillSharePayload({ state, bill });
         sharePdf({
-          html: buildBillInvoiceHtml({ state, bill }),
           filename: `${bill.bill_no}.pdf`,
           ...payload,
         });

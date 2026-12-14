@@ -508,8 +508,8 @@ function renderVepariDetail({ state, vepari, reloadData }) {
   });
 
   document.getElementById('btn-vepari-share').addEventListener('click', () => {
-    const { html, filename, share } = buildVepariReport({ state, vepari, bills, payments });
-    sharePdf({ html, filename, ...share });
+    const { pdfSpec, filename, share } = buildVepariReport({ state, vepari, bills, payments });
+    sharePdf({ pdfSpec, filename, ...share });
   });
 
   document.getElementById('btn-vepari-pay').addEventListener('click', () => {
@@ -558,7 +558,6 @@ function renderVepariDetail({ state, vepari, reloadData }) {
       if (bill) {
         const payload = buildBillSharePayload({ state, bill });
         sharePdf({
-          html: buildBillInvoiceHtml({ state, bill }),
           filename: `${bill.bill_no}.pdf`,
           ...payload,
         });

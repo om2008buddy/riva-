@@ -273,8 +273,8 @@ export function renderDashboardView({ state, reloadData }) {
   });
 
   document.getElementById('dash-share-summary').addEventListener('click', () => {
-    const { html, filename, share } = buildDashboardReport({ state });
-    sharePdf({ html, filename, ...share });
+    const { pdfSpec, filename, share } = buildDashboardReport({ state });
+    sharePdf({ pdfSpec, filename, ...share });
   });
 
   const viewAllMonthsBtn = document.getElementById('dash-view-all-months');

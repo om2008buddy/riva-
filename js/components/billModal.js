@@ -739,7 +739,6 @@ export function openCreatedBillsSheet({ state, createdBills, flowType, reloadDat
       if (bill) {
         const payload = buildBillSharePayload({ state, bill });
         sharePdf({
-          html: buildBillInvoiceHtml({ state, bill }),
           filename: `${bill.bill_no}.pdf`,
           ...payload,
         });
@@ -1048,7 +1047,6 @@ export function openViewBillModal({ state, bill, reloadData = null }) {
   document.getElementById('btn-share-bill').addEventListener('click', () => {
     const payload = buildBillSharePayload({ state, bill });
     sharePdf({
-      html: invoiceHtml,
       filename: `${bill.bill_no}.pdf`,
       ...payload,
     });

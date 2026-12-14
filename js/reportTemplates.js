@@ -1,4 +1,5 @@
 import { BUSINESSES } from './config.js';
+import { pdfMoney } from './pdfGenerator.js';
 import {
   escapeHtml,
   formatDate,
@@ -9,6 +10,12 @@ import {
   round2,
   todayISO,
 } from './utils.js';
+
+function slugName(str) {
+  return String(str || 'report')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
 
 function getIndividualBillItems(state, bill) {
   const batch = state.data.batches.find((b) => b.id === bill.batch_id);
@@ -34,12 +41,6 @@ function getIndividualBillItems(state, bill) {
       line_total: lineTotal,
     };
   });
-}
-
-function slugName(str) {
-  return String(str || 'report')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
 }
 
 function letterheadHeader(biz, reportTitle, subtitleText) {
@@ -192,6 +193,90 @@ export function buildBillInvoiceHtml({ state, bill }) {
   `;
 }
 
+export function buildBillPdfSpec({ state, bill }) {
+  const biz = BUSINESSES[state.businessId];
+  const items = getIndividualBillItems(state, bill);
+  const payments = state.data.payments.filter((p) => p.bill_id === bill.id);
+  const isGst = bill.bill_type === 'gst';
+
+  const partyRows = [{ text: bill.party_name, bold: true }];
+  if (bill.party_firm) partyRows.push({ text: `Firm: ${bill.party_firm}` });
+  if (isGst && bill.party_gst) partyRows.push({ text: `GSTIN: ${bill.party_gst}` });
+  if (bill.party_phone) partyRows.push({ text: `Phone: ${bill.party_phone}` });
+  if (bill.party_address) partyRows.push({ text: `Address: ${bill.party_address}` });
+
+  const tables = [
+    {
+      head: ['#', 'Item name', 'Qty', 'Rate', 'Amount'],
+      body: items.map((it, idx) => [
+        String(idx + 1),
+        it.item_name,
+        formatQty(it.quantity),
+        pdfMoney(it.price_per_piece),
+        pdfMoney(it.line_total),
+      ]),
+      rightAlignCols: [2, 3, 4],
+    },
+  ];
+
+  if (payments.length) {
+    tables.push({
+      heading: 'Payment history',
+      head: ['Date', 'Mode', 'Note', 'Amount'],
+      body: payments.map((p) => [
+        formatDate(p.payment_date),
+        p.payment_mode,
+        p.note || '-',
+        pdfMoney(p.amount),
+      ]),
+      rightAlignCols: [3],
+    });
+  }
+
+  return {
+    logoUrl: biz.logoUrl,
+    businessName: biz.name,
+    businessTagline: biz.tagline,
+    title: `${bill.flow_type === 'buying' ? 'Purchase' : 'Sales'} - ${isGst ? 'GST Bill' : 'Kachu / Paka Bill'}`,
+    subtitle: `Bill no: ${bill.bill_no}`,
+    metaRight: `Date: ${formatDate(bill.bill_date)}`,
+    infoSections: [
+      {
+        columns: [
+          {
+            heading: bill.flow_type === 'buying' ? 'Dealer details' : 'Party details',
+            rows: partyRows,
+          },
+          {
+            heading: 'Bill details',
+            rows: [
+              { text: `Bill type: ${isGst ? 'GST Bill' : 'Kachu / Paka Bill'}` },
+              { text: `Bill no: ${bill.bill_no}` },
+              { text: `Status: ${bill.status.charAt(0).toUpperCase() + bill.status.slice(1)}`, bold: true },
+            ],
+          },
+        ],
+      },
+    ],
+    tables,
+    totalsBox: [
+      { label: `${isGst ? 'GST' : 'Kachu'} bill total`, value: pdfMoney(bill.amount) },
+      {
+        label: bill.flow_type === 'buying' ? 'Paid amount' : 'Collected amount',
+        value: pdfMoney(bill.paid_amount),
+        color: [46, 158, 91],
+      },
+      {
+        label: 'Pending amount',
+        value: pdfMoney(bill.pending_amount),
+        bold: true,
+        dividerAbove: true,
+        color: Number(bill.pending_amount) > 0 ? [194, 65, 12] : [46, 158, 91],
+      },
+    ],
+  };
+}
+
 export function buildBillSharePayload({ state, bill }) {
   const biz = BUSINESSES[state.businessId];
   const items = getIndividualBillItems(state, bill);
@@ -219,6 +304,7 @@ export function buildBillSharePayload({ state, bill }) {
   return {
     title: `${biz.name} · ${bill.bill_no}`,
     text: lines.join('\n'),
+    pdfSpec: buildBillPdfSpec({ state, bill }),
   };
 }
 
@@ -315,26 +401,72 @@ export function buildDashboardReport({ state }) {
   `;
 
   const shareText = [
-    `${biz.name} — Dashboard Summary (${formatDate(todayISO())})`,
-    '',
-    `BUYING (${buying.length} bills):`,
-    `• Billed: ${formatINR(buyTotal)} (Kachu ${formatINR(buyKachu)} | GST ${formatINR(buyGst)})`,
-    `• Paid: ${formatINR(buyPaid)}`,
-    `• Pending to Pay: ${formatINR(buyPending)}`,
-    '',
-    `SELLING (${selling.length} bills):`,
-    `• Billed: ${formatINR(sellTotal)} (Kachu ${formatINR(sellKachu)} | GST ${formatINR(sellGst)})`,
-    `• Collected: ${formatINR(sellPaid)}`,
-    `• Pending to Collect: ${formatINR(sellPending)}`,
-    '',
-    `INVENTORY & OVERALL:`,
-    `• Dealers: ${state.data.dealers.length} | Stock Items: ${state.data.stock.length} (${formatQty(totalUnits)} units)`,
-    `• Stock Value: ${formatINR(stockValue)}`,
-    `• Combined Billed: ${formatINR(buyTotal + sellTotal)} | Pending Bills: ${pendingBills.length}`,
+    `${biz.name} — Dashboard Summary (${monthLabel})`,
+    `Buying: Billed ${formatINR(buyTotal)} | Paid ${formatINR(buyPaid)} | Pending ${formatINR(buyPending)}`,
+    `Selling: Billed ${formatINR(sellTotal)} | Collected ${formatINR(sellPaid)} | Pending ${formatINR(sellPending)}`,
+    `Stock Value: ${formatINR(stockValue)} | Pending Bills: ${pendingBills.length}`,
   ].join('\n');
+
+  const pdfSpec = {
+    logoUrl: biz.logoUrl,
+    businessName: biz.name,
+    businessTagline: biz.tagline,
+    title: `Dashboard Totals - ${monthLabel}`,
+    subtitle: `Generated ${formatDate(todayISO())}`,
+    metaRight: `${pendingBills.length} pending bills`,
+    infoSections: [
+      {
+        columns: [
+          {
+            heading: `Buying (${buying.length} bills)`,
+            rows: [
+              { text: `Billed: ${pdfMoney(buyTotal)} (Kachu ${pdfMoney(buyKachu)} | GST ${pdfMoney(buyGst)})`, bold: true },
+              { text: `Paid: ${pdfMoney(buyPaid)}` },
+              { text: `Pending to pay: ${pdfMoney(buyPending)}`, bold: true, color: [194, 65, 12] },
+            ],
+          },
+          {
+            heading: `Selling (${selling.length} bills)`,
+            rows: [
+              { text: `Billed: ${pdfMoney(sellTotal)} (Kachu ${pdfMoney(sellKachu)} | GST ${pdfMoney(sellGst)})`, bold: true },
+              { text: `Collected: ${pdfMoney(sellPaid)}` },
+              { text: `Pending to collect: ${pdfMoney(sellPending)}`, bold: true, color: [217, 119, 6] },
+            ],
+          },
+        ],
+      },
+      {
+        columns: [
+          { heading: 'Dealers', rows: [{ text: String(state.data.dealers.length), bold: true }] },
+          { heading: 'Stock items', rows: [{ text: `${state.data.stock.length} (${formatQty(totalUnits)} units)`, bold: true }] },
+          { heading: 'Stock value', rows: [{ text: pdfMoney(stockValue), bold: true }] },
+          { heading: 'Combined billed', rows: [{ text: pdfMoney(buyTotal + sellTotal), bold: true }] },
+        ],
+      },
+    ],
+    tables: pendingBills.length
+      ? [
+          {
+            heading: `Pending bills (${pendingBills.length})`,
+            head: ['Bill no.', 'Flow', 'Type', 'Date', 'Party', 'Bill amount', 'Pending'],
+            body: pendingBills.map((b) => [
+              b.bill_no,
+              b.flow_type === 'buying' ? 'Buying' : 'Selling',
+              b.bill_type === 'gst' ? 'GST' : 'Kachu',
+              formatDate(b.bill_date),
+              b.party_name,
+              pdfMoney(b.amount),
+              pdfMoney(b.pending_amount),
+            ]),
+            rightAlignCols: [5, 6],
+          },
+        ]
+      : [],
+  };
 
   return {
     html,
+    pdfSpec,
     filename: `${slugName(biz.name)}_Dashboard_${state.selectedMonth || 'all'}.pdf`,
     share: { title: `${biz.name} — Dashboard Totals (${monthLabel})`, text: shareText },
   };
@@ -410,21 +542,63 @@ export function buildBillingReport({ state, flowType, filteredBills, activeTypeF
   `;
 
   const shareText = [
-    `${biz.name} — ${title} (${formatDate(todayISO())})`,
-    `Bills: ${filteredBills.length}`,
-    `Total Billed: ${formatINR(totalAmt)} (Kachu ${formatINR(kachuAmt)} | GST ${formatINR(gstAmt)})`,
-    `${isBuying ? 'Total Paid' : 'Total Collected'}: ${formatINR(paidAmt)}`,
-    `Total Pending: ${formatINR(pendingAmt)}`,
-    '',
-    ...filteredBills.slice(0, 25).map(
-      (b) =>
-        `• ${b.bill_no} [${b.bill_type.toUpperCase()}] ${b.party_name} — ${formatINR(b.amount)} (Pending: ${formatINR(b.pending_amount)})`
-    ),
+    `${biz.name} — ${title}`,
+    `Bills: ${filteredBills.length} | Total: ${formatINR(totalAmt)} | Pending: ${formatINR(pendingAmt)}`,
   ].join('\n');
+
+  const totalsBox = [];
+  if (activeTypeFilter === 'all') {
+    totalsBox.push({ label: 'Kachu total', value: pdfMoney(kachuAmt) });
+    totalsBox.push({ label: 'GST total', value: pdfMoney(gstAmt) });
+  }
+  totalsBox.push({
+    label: isBuying ? 'Total paid' : 'Total collected',
+    value: pdfMoney(paidAmt),
+    color: [46, 158, 91],
+  });
+  totalsBox.push({
+    label: 'Total pending',
+    value: pdfMoney(pendingAmt),
+    color: [194, 65, 12],
+  });
+  totalsBox.push({
+    label: 'Total billed',
+    value: pdfMoney(totalAmt),
+    bold: true,
+    dividerAbove: true,
+  });
+
+  const pdfSpec = {
+    logoUrl: biz.logoUrl,
+    businessName: biz.name,
+    businessTagline: biz.tagline,
+    title: `${isBuying ? 'Buying' : 'Selling'} - ${filterLabel}`,
+    subtitle: monthLabel,
+    metaRight: `${filteredBills.length} bills`,
+    tables: [
+      {
+        head: ['Bill no.', 'Type', 'Date', isBuying ? 'Dealer & firm' : 'Party', 'Amount', isBuying ? 'Paid' : 'Collected', 'Pending'],
+        body: filteredBills.length
+          ? filteredBills.map((b) => [
+              b.bill_no,
+              b.bill_type === 'gst' ? 'GST' : 'Kachu',
+              formatDate(b.bill_date),
+              `${b.party_name}${b.party_firm ? ` (${b.party_firm})` : ''}`,
+              pdfMoney(b.amount),
+              pdfMoney(b.paid_amount),
+              pdfMoney(b.pending_amount),
+            ])
+          : [['-', '-', '-', 'No bills in this selection', pdfMoney(0), pdfMoney(0), pdfMoney(0)]],
+        rightAlignCols: [4, 5, 6],
+      },
+    ],
+    totalsBox,
+  };
 
   return {
     html,
-    filename: `${slugName(biz.name)}_${isBuying ? 'Buying' : 'Selling'}_${state.selectedMonth || 'all'}.pdf`,
+    pdfSpec,
+    filename: `${slugName(biz.name)}_${isBuying ? 'Buying' : 'Selling'}_${activeTypeFilter}_${state.selectedMonth || 'all'}.pdf`,
     share: { title: `${biz.name} — ${title}`, text: shareText },
   };
 }
@@ -482,17 +656,44 @@ export function buildStockReport({ state, items }) {
     </div>
   `;
 
-  const shareText = [
-    `${biz.name} — Stock Summary (${formatDate(todayISO())})`,
-    `Items: ${items.length} | Total Units: ${formatQty(totalUnits)} | Total Value: ${formatINR(totalValue)}`,
-    '',
-    ...items.slice(0, 30).map(
-      (s) => `• ${s.item_name}: ${formatQty(s.quantity)} ${s.unit || 'pcs'} (${formatINR(Number(s.quantity) * Number(s.last_buy_price))})`
-    ),
-  ].join('\n');
+  const shareText = `${biz.name} — Stock Summary: ${items.length} items | ${formatQty(totalUnits)} units | ${formatINR(totalValue)}`;
+
+  const pdfSpec = {
+    logoUrl: biz.logoUrl,
+    businessName: biz.name,
+    businessTagline: biz.tagline,
+    title: 'Stock Inventory Summary',
+    subtitle: `Generated ${formatDate(todayISO())}`,
+    metaRight: `${items.length} items`,
+    tables: [
+      {
+        head: ['Item name', 'Available qty', 'Last buy price', 'Last sell price', 'Stock value'],
+        body: items.length
+          ? items.map((s) => {
+              const qty = Number(s.quantity || 0);
+              const val = qty * Number(s.last_buy_price || 0);
+              return [
+                s.item_name,
+                `${formatQty(qty)} ${s.unit || 'pcs'}`,
+                pdfMoney(s.last_buy_price),
+                pdfMoney(s.default_sell_price),
+                pdfMoney(val),
+              ];
+            })
+          : [['No stock items', '0', pdfMoney(0), pdfMoney(0), pdfMoney(0)]],
+        rightAlignCols: [1, 2, 3, 4],
+      },
+    ],
+    totalsBox: [
+      { label: 'Total items', value: String(items.length) },
+      { label: 'Total units', value: formatQty(totalUnits) },
+      { label: 'Total stock value', value: pdfMoney(totalValue), bold: true, dividerAbove: true },
+    ],
+  };
 
   return {
     html,
+    pdfSpec,
     filename: `${slugName(biz.name)}_Stock_${todayISO()}.pdf`,
     share: { title: `${biz.name} — Stock Summary`, text: shareText },
   };
@@ -554,18 +755,44 @@ export function buildDealersReport({ state, dealers, dealerStats }) {
     </div>
   `;
 
-  const shareText = [
-    `${biz.name} — Dealers Summary (${formatDate(todayISO())})`,
-    `Dealers: ${dealers.length} | Total Billed: ${formatINR(grandTotal)} | Total Pending: ${formatINR(grandPending)}`,
-    '',
-    ...dealers.slice(0, 30).map((d) => {
-      const st = dealerStats[d.id] || { total: 0, pending: 0 };
-      return `• ${d.dealer_name} (${d.firm_name}) — Billed ${formatINR(st.total)}, Pending ${formatINR(st.pending)}`;
-    }),
-  ].join('\n');
+  const shareText = `${biz.name} — Dealers Summary: ${dealers.length} dealers | Billed ${formatINR(grandTotal)} | Pending ${formatINR(grandPending)}`;
+
+  const pdfSpec = {
+    logoUrl: biz.logoUrl,
+    businessName: biz.name,
+    businessTagline: biz.tagline,
+    title: 'Dealers Directory & Balances',
+    subtitle: `Generated ${formatDate(todayISO())}`,
+    metaRight: `${dealers.length} dealers`,
+    tables: [
+      {
+        head: ['Dealer name', 'Firm name', 'GSTIN', 'Phone', 'Total billed', 'Pending'],
+        body: dealers.length
+          ? dealers.map((d) => {
+              const st = dealerStats[d.id] || { total: 0, pending: 0 };
+              return [
+                d.dealer_name,
+                d.firm_name,
+                d.gst_number || '-',
+                d.phone,
+                pdfMoney(st.total),
+                pdfMoney(st.pending),
+              ];
+            })
+          : [['No dealers', '-', '-', '-', pdfMoney(0), pdfMoney(0)]],
+        rightAlignCols: [4, 5],
+      },
+    ],
+    totalsBox: [
+      { label: 'Total dealers', value: String(dealers.length) },
+      { label: 'Total billed', value: pdfMoney(grandTotal) },
+      { label: 'Total pending', value: pdfMoney(grandPending), bold: true, dividerAbove: true, color: [194, 65, 12] },
+    ],
+  };
 
   return {
     html,
+    pdfSpec,
     filename: `${slugName(biz.name)}_Dealers_${state.selectedMonth || 'all'}.pdf`,
     share: { title: `${biz.name} — Dealers Summary`, text: shareText },
   };
@@ -580,6 +807,13 @@ export function buildVepariReport({ state, vepari, bills, payments }) {
       : net < 0
       ? `Net to Give: ${formatINR(Math.abs(net))}`
       : 'Net Balance: Settled (₹0)';
+
+  const netPdfLabel =
+    net > 0
+      ? `Net to Take: ${pdfMoney(net)}`
+      : net < 0
+      ? `Net to Give: ${pdfMoney(Math.abs(net))}`
+      : 'Net Balance: Settled (Rs. 0)';
 
   const html = `
     <div class="invoice-sheet">
@@ -693,20 +927,91 @@ export function buildVepariReport({ state, vepari, bills, payments }) {
     </div>
   `;
 
-  const shareText = [
-    `${biz.name} — Vepari Khata: ${vepari.name}${vepari.firm ? ` (${vepari.firm})` : ''}`,
-    `Date: ${formatDate(todayISO())}`,
-    '',
-    `To Take (Selling Pending): ${formatINR(vepari.sellPending)}`,
-    `To Give (Buying Pending): ${formatINR(vepari.buyPending)}`,
-    netLabel,
-    '',
-    `Buying: Billed ${formatINR(vepari.buyTotal)} | Paid ${formatINR(vepari.buyPaid)}`,
-    `Selling: Billed ${formatINR(vepari.sellTotal)} | Collected ${formatINR(vepari.sellCollected)}`,
-  ].join('\n');
+  const shareText = `${biz.name} — Vepari Khata: ${vepari.name} | To Take: ${formatINR(vepari.sellPending)} | To Give: ${formatINR(vepari.buyPending)} | ${netLabel}`;
+
+  const vepInfoRows = [{ text: vepari.name, bold: true }];
+  if (vepari.firm) vepInfoRows.push({ text: `Firm: ${vepari.firm}` });
+  if (vepari.gst) vepInfoRows.push({ text: `GSTIN: ${vepari.gst}` });
+  if (vepari.phone) vepInfoRows.push({ text: `Phone: ${vepari.phone}` });
+
+  const tables = [];
+  if (bills.length) {
+    tables.push({
+      heading: `Bills (${bills.length})`,
+      head: ['Bill no.', 'Flow', 'Type', 'Date', 'Amount', 'Paid', 'Pending'],
+      body: bills.map((b) => [
+        b.bill_no,
+        b.flow_type === 'buying' ? 'Buying' : 'Selling',
+        b.bill_type === 'gst' ? 'GST' : 'Kachu',
+        formatDate(b.bill_date),
+        pdfMoney(b.amount),
+        pdfMoney(b.paid_amount),
+        pdfMoney(b.pending_amount),
+      ]),
+      rightAlignCols: [4, 5, 6],
+    });
+  }
+  if (payments.length) {
+    tables.push({
+      heading: `Payment history (${payments.length})`,
+      head: ['Date', 'Bill no.', 'Mode', 'Note', 'Amount'],
+      body: payments.slice(0, 25).map((p) => [
+        formatDate(p.payment_date),
+        p.bill_no || '-',
+        p.payment_mode,
+        p.note || '-',
+        pdfMoney(p.amount),
+      ]),
+      rightAlignCols: [4],
+    });
+  }
+
+  const pdfSpec = {
+    logoUrl: biz.logoUrl,
+    businessName: biz.name,
+    businessTagline: biz.tagline,
+    title: `Vepari Khata - ${vepari.name}`,
+    subtitle: `Generated ${formatDate(todayISO())}`,
+    metaRight: `${bills.length} bills`,
+    infoSections: [
+      {
+        columns: [
+          { heading: 'Vepari details', rows: vepInfoRows },
+          {
+            heading: 'Account balance',
+            rows: [
+              { text: `To Take (Selling Pending): ${pdfMoney(vepari.sellPending)}`, bold: true, color: [217, 119, 6] },
+              { text: `To Give (Buying Pending): ${pdfMoney(vepari.buyPending)}`, bold: true, color: [194, 65, 12] },
+              { text: netPdfLabel, bold: true },
+            ],
+          },
+        ],
+      },
+      {
+        columns: [
+          {
+            heading: 'Buying (What I Bought)',
+            rows: [
+              { text: `Billed: ${pdfMoney(vepari.buyTotal)} (Kachu ${pdfMoney(vepari.buyKachu)} | GST ${pdfMoney(vepari.buyGst)})` },
+              { text: `Paid: ${pdfMoney(vepari.buyPaid)} | Pending: ${pdfMoney(vepari.buyPending)}` },
+            ],
+          },
+          {
+            heading: 'Selling (What I Sold)',
+            rows: [
+              { text: `Billed: ${pdfMoney(vepari.sellTotal)} (Kachu ${pdfMoney(vepari.sellKachu)} | GST ${pdfMoney(vepari.sellGst)})` },
+              { text: `Collected: ${pdfMoney(vepari.sellCollected)} | Pending: ${pdfMoney(vepari.sellPending)}` },
+            ],
+          },
+        ],
+      },
+    ],
+    tables,
+  };
 
   return {
     html,
+    pdfSpec,
     filename: `${slugName(biz.name)}_Vepari_${slugName(vepari.name)}_${todayISO()}.pdf`,
     share: { title: `${biz.name} · ${vepari.name} Khata`, text: shareText },
   };

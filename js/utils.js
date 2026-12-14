@@ -1,4 +1,5 @@
 import { icons } from './icons.js';
+import { generateVectorPdfBlob } from './pdfGenerator.js';
 
 export function formatINR(value) {
   const num = Number(value || 0);
@@ -222,59 +223,25 @@ export async function shareText({ title, text }) {
   showToast('Copied summary to clipboard', 'success');
 }
 
-export async function sharePdf({ html, filename = 'document.pdf', title = 'Document', text = '' }) {
-  if (typeof window.html2pdf !== 'function') {
+export async function sharePdf({
+  pdfSpec = null,
+  filename = 'document.pdf',
+  title = 'Document',
+  text = '',
+}) {
+  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+
+  if (!pdfSpec || !window.jspdf?.jsPDF) {
     await shareText({ title, text });
     return;
   }
 
-  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
-
-  const overlay = document.createElement('div');
-  overlay.style.cssText =
-    'position:fixed;inset:0;z-index:300;overflow:hidden;pointer-events:auto;';
-
-  const host = document.createElement('div');
-  host.style.cssText =
-    'position:absolute;left:0;top:0;width:794px;min-height:1px;background:#ffffff;color:#1d1d1f;padding:24px;z-index:1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,system-ui,sans-serif;';
-  host.innerHTML = html;
-
-  const cover = document.createElement('div');
-  cover.style.cssText =
-    'position:absolute;inset:0;z-index:2;background:rgba(0,0,0,0.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;';
-  cover.innerHTML =
-    '<div style="background:#ffffff;color:#1d1d1f;padding:12px 20px;border-radius:9999px;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.18);">Preparing PDF…</div>';
-
-  overlay.appendChild(host);
-  overlay.appendChild(cover);
-  document.body.appendChild(overlay);
-
-  // Wait two frames so layout, fonts, and inline SVGs paint completely
-  await new Promise((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(resolve))
-  );
-
   try {
-    const worker = window
-      .html2pdf()
-      .set({
-        margin: [10, 10, 10, 10],
-        filename: safeName,
-        image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          scrollX: 0,
-          scrollY: 0,
-          windowWidth: 794,
-        },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
-      })
-      .from(host);
+    const blob = await generateVectorPdfBlob(pdfSpec);
+    if (!blob || blob.size < 100) {
+      throw new Error('Generated PDF was empty.');
+    }
 
-    const blob = await worker.outputPdf('blob');
     const pdfFile = new File([blob], safeName, { type: 'application/pdf' });
 
     if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
@@ -287,6 +254,7 @@ export async function sharePdf({ html, filename = 'document.pdf', title = 'Docum
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return;
+        // Fall through to direct PDF download if share gesture timed out or was rejected
       }
     }
 
@@ -302,7 +270,5 @@ export async function sharePdf({ html, filename = 'document.pdf', title = 'Docum
   } catch (err) {
     showToast(err?.message || 'Could not generate PDF, sharing text instead', 'error');
     await shareText({ title, text });
-  } finally {
-    overlay.remove();
   }
 }

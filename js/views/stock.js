@@ -225,8 +225,8 @@ export function renderStockView({ state, reloadData }) {
   });
 
   document.getElementById('stock-share').addEventListener('click', () => {
-    const { html, filename, share } = buildStockReport({ state, items });
-    sharePdf({ html, filename, ...share });
+    const { pdfSpec, filename, share } = buildStockReport({ state, items });
+    sharePdf({ pdfSpec, filename, ...share });
   });
 
   container.querySelectorAll('[data-adjust-item]').forEach((btn) => {

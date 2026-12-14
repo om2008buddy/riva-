@@ -1,5 +1,6 @@
 import { BUSINESSES } from './config.js';
 import { icons } from './icons.js';
+import { preloadLogos } from './pdfGenerator.js';
 import { fetchBusinessData, fetchLandingStats, isSchemaMissingError } from './supabase.js';
 import { renderDashboardView } from './views/dashboard.js';
 import { renderVepariView } from './views/vepari.js';
@@ -534,6 +535,7 @@ window.addEventListener('focus', () => {
 
 // Boot
 applyTheme(state.theme);
+preloadLogos();
 if (state.businessId && BUSINESSES[state.businessId]) {
   reloadData();
 } else {
