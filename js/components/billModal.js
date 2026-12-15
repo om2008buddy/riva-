@@ -592,15 +592,20 @@ export function openCreateBillModal({ state, flowType, reloadData }) {
   renderModal();
 }
 
-export function openPaymentModal({ bill, reloadData }) {
+export function openPaymentModal({ state = null, bill, reloadData }) {
   const isBuying = bill.flow_type === 'buying';
-  const pending = Number(bill.pending_amount || 0);
+  const pending = round2(Number(bill.pending_amount || 0));
+  const alreadyPaid = round2(Number(bill.paid_amount || 0));
+  const totalAmt = round2(Number(bill.amount || 0));
+  const existingPayments = state
+    ? (state.data.payments || []).filter((p) => p.bill_id === bill.id)
+    : [];
 
   openModal(`
     <div class="modal">
       <div class="sheet-handle"></div>
       <div class="modal-header">
-        <h3>${isBuying ? 'Pay Bill Amount' : 'Collect Pending Payment'} — ${escapeHtml(bill.bill_no)}</h3>
+        <h3>${isBuying ? 'Pay / Update Amount' : 'Receive Amount'} — ${escapeHtml(bill.bill_no)}</h3>
         <button class="modal-close" data-close-modal aria-label="Close">${icons.x(16)}</button>
       </div>
       <form id="record-payment-form">
@@ -608,68 +613,161 @@ export function openPaymentModal({ bill, reloadData }) {
           <div class="dealer-preview-box">
             <div><span>Party:</span> <strong>${escapeHtml(bill.party_name)}</strong></div>
             <div><span>Bill Type:</span> <strong>${bill.bill_type === 'gst' ? 'GST Bill' : 'Kachu / Paka Bill'}</strong></div>
-            <div><span>Bill Amount:</span> <strong class="num">${formatINR(bill.amount)}</strong></div>
-            <div><span>Pending:</span> <strong class="num" style="color: var(--pending-pay);">${formatINR(pending)}</strong></div>
-          </div>
-
-          <div class="form-grid-2">
-            <div class="field">
-              <label>${isBuying ? 'Amount to Pay (₹)' : 'Amount Collected (₹)'} <span class="req">*</span></label>
-              <input class="input num" type="number" step="0.01" min="0.01" max="${pending}" name="amount" value="${pending}" required />
-            </div>
-            <div class="field">
-              <label>Payment Date <span class="req">*</span></label>
-              <input class="input" type="date" name="payment_date" value="${todayISO()}" required />
+            <div><span>Total Bill:</span> <strong class="num">${formatINR(totalAmt)}</strong></div>
+            <div><span>${isBuying ? 'Already Paid:' : 'Already Received:'}</span> <strong class="num" style="color: var(--success);">${formatINR(alreadyPaid)}</strong></div>
+            <div style="grid-column: 1 / -1;">
+              <span>Amount Left:</span>
+              <strong class="num" style="color: ${pending > 0 ? 'var(--pending-pay)' : 'var(--success)'};">${formatINR(pending)}</strong>
             </div>
           </div>
 
-          <div class="form-grid-2">
-            <div class="field">
-              <label>Payment Mode</label>
-              <select class="select" name="payment_mode">
-                ${renderPaymentModeOptions('Cash')}
-              </select>
+          ${
+            pending > 0
+              ? `
+            <div class="form-grid-2">
+              <div class="field">
+                <label>${isBuying ? 'Amount Paid (₹)' : 'Amount Received (₹)'} <span class="req">*</span></label>
+                <input class="input num" type="number" step="0.01" min="0.01" max="${pending}" name="amount" id="pay-entry-amount" value="${pending}" required />
+              </div>
+              <div class="field">
+                <label>Date <span class="req">*</span></label>
+                <input class="input" type="date" name="payment_date" value="${todayISO()}" required />
+              </div>
             </div>
-            <div class="field">
-              <label>Note</label>
-              <input class="input" name="note" placeholder="Optional reference / remarks" />
+
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Payment Method</label>
+                <select class="select" name="payment_mode">
+                  ${renderPaymentModeOptions('Cash')}
+                </select>
+              </div>
+              <div class="field">
+                <label>Note</label>
+                <input class="input" name="note" placeholder="Optional reference / remarks" />
+              </div>
             </div>
-          </div>
+
+            <div id="pay-after-preview" style="font-size: 13px; padding: 10px 14px; border-radius: var(--r-control); background: var(--bg-nested); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+              <span>After this entry · ${isBuying ? 'Total Paid' : 'Total Received'}: <strong class="num">${formatINR(totalAmt)}</strong></span>
+              <span>Left: <strong class="num" style="color: var(--success);">${formatINR(0)}</strong></span>
+            </div>
+          `
+              : `
+            <div style="font-size: 13px; padding: 12px 14px; border-radius: var(--r-control); background: var(--success-soft); color: var(--success); font-weight: 500;">
+              This bill is fully settled (${formatINR(0)} left). Remove an entry below if you need to edit or reopen it.
+            </div>
+          `
+          }
+
+          ${
+            existingPayments.length
+              ? `
+            <div class="dealer-preview-box" style="display: block;">
+              <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">
+                Separate ${isBuying ? 'Payment' : 'Receipt'} Entries (${existingPayments.length})
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                ${existingPayments
+                  .map(
+                    (p) => `
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; padding-top: 6px; border-top: var(--hairline);">
+                    <div>
+                      <div><strong>${formatINR(p.amount)}</strong> · ${escapeHtml(p.payment_mode)} · <span style="color: var(--text-secondary);">${formatDate(p.payment_date)}</span></div>
+                      ${p.note ? `<div style="font-size: 12px; color: var(--text-secondary);">${escapeHtml(p.note)}</div>` : ''}
+                    </div>
+                    ${
+                      state
+                        ? `<button type="button" class="btn btn-danger-text btn-sm" data-modal-del-pay="${p.id}" aria-label="Delete entry">${icons.trash(14)}</button>`
+                        : ''
+                    }
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `
+              : ''
+          }
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-soft" data-close-modal>Cancel</button>
-          <button type="submit" class="btn btn-accent" id="pay-submit-btn">
-            ${isBuying ? 'Record Payment' : 'Record Collection'}
-          </button>
+          <button type="button" class="btn btn-soft" data-close-modal>${pending > 0 ? 'Cancel' : 'Close'}</button>
+          ${
+            pending > 0
+              ? `<button type="submit" class="btn btn-accent" id="pay-submit-btn">
+                  ${isBuying ? 'Save Payment Entry' : 'Save Receipt Entry'}
+                </button>`
+              : ''
+          }
         </div>
       </form>
     </div>
   `);
 
-  document.getElementById('record-payment-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('pay-submit-btn');
-    btn.disabled = true;
-    btn.textContent = 'Saving...';
-    const fd = new FormData(e.target);
+  const amtInput = document.getElementById('pay-entry-amount');
+  const previewEl = document.getElementById('pay-after-preview');
+  if (amtInput && previewEl) {
+    amtInput.addEventListener('input', () => {
+      const val = Math.min(Math.max(0, round2(amtInput.value || 0)), pending);
+      const nextPaid = round2(alreadyPaid + val);
+      const nextLeft = round2(Math.max(0, pending - val));
+      previewEl.innerHTML = `
+        <span>After this entry · ${isBuying ? 'Total Paid' : 'Total Received'}: <strong class="num">${formatINR(nextPaid)}</strong></span>
+        <span>Left: <strong class="num" style="color: ${nextLeft > 0 ? 'var(--pending-pay)' : 'var(--success)'};">${formatINR(nextLeft)}</strong></span>
+      `;
+    });
+  }
 
-    try {
-      await recordBillPayment({
-        bill_id: bill.id,
-        amount: Number(fd.get('amount')),
-        payment_date: fd.get('payment_date'),
-        payment_mode: fd.get('payment_mode'),
-        note: fd.get('note'),
+  document.querySelectorAll('[data-modal-del-pay]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const payment = existingPayments.find((p) => p.id === btn.dataset.modalDelPay);
+      if (!payment || !state) return;
+      openConfirmSheet({
+        title: `Delete ${isBuying ? 'Payment' : 'Receipt'} Entry`,
+        message: `Remove ${formatINR(payment.amount)} (${payment.payment_mode} on ${formatDate(payment.payment_date)}) from ${bill.bill_no}?`,
+        confirmLabel: 'Delete entry',
+        onConfirm: async () => {
+          try {
+            await deleteBillPayment(state.businessId, payment, bill);
+            closeModal();
+            showToast('Entry deleted & bill balance updated', 'success');
+            await reloadData();
+          } catch (err) {
+            closeModal();
+            showToast(err.message || 'Failed to delete entry.', 'error');
+          }
+        },
       });
-      closeModal();
-      showToast('Payment recorded!', 'success');
-      await reloadData();
-    } catch (err) {
-      showToast(err.message || 'Could not record payment.', 'error');
-      btn.disabled = false;
-      btn.textContent = isBuying ? 'Record Payment' : 'Record Collection';
-    }
+    });
   });
+
+  if (pending > 0) {
+    document.getElementById('record-payment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('pay-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      const fd = new FormData(e.target);
+
+      try {
+        await recordBillPayment({
+          bill_id: bill.id,
+          amount: Number(fd.get('amount')),
+          payment_date: fd.get('payment_date'),
+          payment_mode: fd.get('payment_mode'),
+          note: fd.get('note'),
+        });
+        closeModal();
+        showToast(isBuying ? 'Payment entry added!' : 'Receipt entry added!', 'success');
+        await reloadData();
+      } catch (err) {
+        showToast(err.message || 'Could not record entry.', 'error');
+        btn.disabled = false;
+        btn.textContent = isBuying ? 'Save Payment Entry' : 'Save Receipt Entry';
+      }
+    });
+  }
 }
 
 export function openCreatedBillsSheet({ state, createdBills, flowType, reloadData }) {

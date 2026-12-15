@@ -1,0 +1,20 @@
+{
+  "name": "Riva Fashion Bazar & Shreenath Fancy Lace",
+  "short_name": "RFB & SFL",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#d97706",
+  "icons": [
+    {
+      "src": "./assets/rfb-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "./assets/sfl-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

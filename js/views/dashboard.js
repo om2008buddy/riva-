@@ -109,7 +109,7 @@ export function renderDashboardView({ state, reloadData }) {
                     <span>View</span>
                   </button>
                   <button class="btn btn-emerald btn-sm" data-dash-pay="${b.id}">
-                    ${isBuying ? 'Pay' : 'Collect'}
+                    ${isBuying ? 'Pay' : 'Receive'}
                   </button>
                   <button class="btn btn-danger-text btn-sm" data-dash-del="${b.id}" aria-label="Delete bill">${icons.trash(14)}</button>
                 </div>
@@ -321,7 +321,7 @@ export function renderDashboardView({ state, reloadData }) {
   container.querySelectorAll('[data-dash-pay]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.dashPay);
-      if (bill) openPaymentModal({ bill, reloadData });
+      if (bill) openPaymentModal({ state, bill, reloadData });
     });
   });
 

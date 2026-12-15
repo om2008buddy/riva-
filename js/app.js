@@ -209,7 +209,19 @@ function renderThemeToggleHtml() {
   `;
 }
 
+function setDocumentBranding(biz = null) {
+  const iconHref = biz?.logoUrl || './assets/rfb-logo.jpg';
+  const fav = document.getElementById('app-favicon');
+  if (fav) fav.href = iconHref;
+  const apple = document.querySelector('link[rel="apple-touch-icon"]');
+  if (apple) apple.href = iconHref;
+  document.title = biz
+    ? `${biz.name} — Ledger`
+    : 'Riva Fashion Bazar & Shreenath Fancy Lace — Ledger';
+}
+
 function renderLanding(triggerFetch = true) {
+  setDocumentBranding(null);
   document.body.classList.remove('modal-open', 'in-workspace');
   document.documentElement.classList.remove('modal-open');
   document.body.style.top = '';
@@ -296,6 +308,7 @@ function renderAppShell() {
   }
 
   const otherBiz = Object.values(BUSINESSES).find((b) => b.id !== state.businessId);
+  setDocumentBranding(biz);
   document.body.classList.add('in-workspace');
 
   const curMonth = currentMonthISO();

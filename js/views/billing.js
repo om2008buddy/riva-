@@ -1,4 +1,5 @@
 import { icons } from '../icons.js';
+import { deleteBillPayment } from '../supabase.js';
 import {
   confirmAndDeleteBill,
   openCreateBillModal,
@@ -8,14 +9,18 @@ import {
 import { buildBillInvoiceHtml, buildBillSharePayload, buildBillingReport } from '../reportTemplates.js';
 import {
   animateSegmentedControl,
+  closeModal,
   escapeHtml,
   formatDate,
+  formatINR,
   formatINRHtml,
   formatMonthLabel,
   initSegmentedControls,
   matchesMonth,
+  openConfirmSheet,
   printReport,
   sharePdf,
+  showToast,
 } from '../utils.js';
 
 export function renderBillingView({ state, flowType, reloadData }) {
@@ -26,8 +31,11 @@ export function renderBillingView({ state, flowType, reloadData }) {
   const searchQuery = (state[searchKey] || '').trim().toLowerCase();
 
   const modesByBill = {};
+  const paymentsByBill = {};
   for (const p of state.data.payments || []) {
     if (!modesByBill[p.bill_id]) modesByBill[p.bill_id] = [];
+    if (!paymentsByBill[p.bill_id]) paymentsByBill[p.bill_id] = [];
+    paymentsByBill[p.bill_id].push(p);
     if (p.payment_mode && !modesByBill[p.bill_id].includes(p.payment_mode)) {
       modesByBill[p.bill_id].push(p.payment_mode);
     }
@@ -108,8 +116,10 @@ export function renderBillingView({ state, flowType, reloadData }) {
                   ${
                     pending > 0
                       ? `<button class="btn btn-emerald btn-sm" data-pay-bill="${b.id}">${
-                          isBuying ? 'Pay' : 'Collect'
+                          isBuying ? 'Pay' : 'Receive'
                         }</button>`
+                      : (paymentsByBill[b.id] || []).length > 0
+                      ? `<button class="btn btn-soft btn-sm" data-pay-bill="${b.id}">Entries (${paymentsByBill[b.id].length})</button>`
                       : ''
                   }
                   <button class="btn btn-danger-text btn-sm" data-del-bill="${b.id}" aria-label="Delete bill">${icons.trash(14)}</button>
@@ -187,7 +197,7 @@ export function renderBillingView({ state, flowType, reloadData }) {
       </button>
     </div>
 
-    <div class="card">
+    <div class="card" style="margin-bottom: 24px;">
       <div class="card-header">
         <div>
           <h3 class="card-title">
@@ -215,8 +225,8 @@ export function renderBillingView({ state, flowType, reloadData }) {
               <th>Date</th>
               <th>${isBuying ? 'Dealer &amp; firm' : 'Customer / dealer'}</th>
               <th class="text-right">Individual amount</th>
-              <th class="text-right">${isBuying ? 'Paid' : 'Collected'}</th>
-              <th class="text-right">Pending</th>
+              <th class="text-right">${isBuying ? 'Paid' : 'Received'}</th>
+              <th class="text-right">Left</th>
               <th>Status</th>
               <th class="text-right">Actions</th>
             </tr>
@@ -225,6 +235,78 @@ export function renderBillingView({ state, flowType, reloadData }) {
         </table>
       </div>
     </div>
+
+    ${(() => {
+      const billMap = new Map(filteredBills.map((b) => [b.id, b]));
+      const entries = (state.data.payments || []).filter((p) => billMap.has(p.bill_id));
+      const entryRows = entries.length
+        ? entries
+            .map((p) => {
+              const b = billMap.get(p.bill_id);
+              const isGst = b.bill_type === 'gst';
+              const billLeft = Number(b.pending_amount || 0);
+              return `
+                <tr>
+                  <td style="color: var(--text-secondary);">${formatDate(p.payment_date)}</td>
+                  <td style="font-weight: 600;">${escapeHtml(b.bill_no)}</td>
+                  <td>
+                    <span class="badge ${isGst ? 'badge-gst' : 'badge-kachu'}">
+                      <span class="badge-dot"></span>
+                      ${isGst ? 'GST' : 'Kachu'}
+                    </span>
+                  </td>
+                  <td>${escapeHtml(b.party_name)}</td>
+                  <td>${escapeHtml(p.payment_mode)}</td>
+                  <td class="text-right num" style="color: var(--success); font-weight: 600;">${formatINRHtml(p.amount)}</td>
+                  <td class="text-right num" style="color: ${billLeft > 0 ? 'var(--pending-pay)' : 'var(--text-secondary)'}; font-weight: 600;">${formatINRHtml(billLeft)}</td>
+                  <td style="color: var(--text-secondary);">${escapeHtml(p.note || '—')}</td>
+                  <td class="text-right">
+                    <button class="btn btn-danger-text btn-sm" data-del-entry="${p.id}" aria-label="Delete entry">${icons.trash(14)}</button>
+                  </td>
+                </tr>
+              `;
+            })
+            .join('')
+        : `
+          <tr>
+            <td colspan="9">
+              <div class="empty-state" style="padding: 28px 16px;">
+                <p>No ${isBuying ? 'payment' : 'receipt'} entries recorded yet for these bills. Click ${isBuying ? 'Pay' : 'Receive'} on any bill above to add an entry.</p>
+              </div>
+            </td>
+          </tr>
+        `;
+      return `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">${isBuying ? 'Separate Payment Entries (Given)' : 'Separate Receipt Entries (Received)'} (${entries.length})</h3>
+              <div style="font-size: 13px; color: var(--text-secondary);">
+                Every payment or receipt added from a bill creates a separate dated entry here with remaining balance
+              </div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Bill no.</th>
+                  <th>Type</th>
+                  <th>${isBuying ? 'Dealer' : 'Customer / dealer'}</th>
+                  <th>Method</th>
+                  <th class="text-right">${isBuying ? 'Paid' : 'Received'}</th>
+                  <th class="text-right">Bill left</th>
+                  <th>Note</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>${entryRows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    })()}
   `;
 
   initSegmentedControls(container);
@@ -349,7 +431,32 @@ export function renderBillingView({ state, flowType, reloadData }) {
   container.querySelectorAll('[data-pay-bill]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.payBill);
-      if (bill) openPaymentModal({ bill, reloadData });
+      if (bill) openPaymentModal({ state, bill, reloadData });
+    });
+  });
+
+  container.querySelectorAll('[data-del-entry]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const entry = (state.data.payments || []).find((p) => p.id === btn.dataset.delEntry);
+      if (!entry) return;
+      const bill = state.data.bills.find((b) => b.id === entry.bill_id);
+      if (!bill) return;
+      openConfirmSheet({
+        title: `Delete ${isBuying ? 'Payment' : 'Receipt'} Entry`,
+        message: `Remove ${formatINR(entry.amount)} (${entry.payment_mode} on ${formatDate(entry.payment_date)}) from ${bill.bill_no}?`,
+        confirmLabel: 'Delete entry',
+        onConfirm: async () => {
+          try {
+            await deleteBillPayment(state.businessId, entry, bill);
+            closeModal();
+            showToast('Entry deleted & bill balance updated', 'success');
+            await reloadData();
+          } catch (err) {
+            closeModal();
+            showToast(err.message || 'Failed to delete entry.', 'error');
+          }
+        },
+      });
     });
   });
 

@@ -568,7 +568,7 @@ function renderVepariDetail({ state, vepari, reloadData }) {
   container.querySelectorAll('[data-vep-pay]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const bill = state.data.bills.find((b) => b.id === btn.dataset.vepPay);
-      if (bill) openPaymentModal({ bill, reloadData });
+      if (bill) openPaymentModal({ state, bill, reloadData });
     });
   });
 
